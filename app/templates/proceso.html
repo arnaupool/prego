@@ -10,7 +10,7 @@
   <div>{% with pid=proc.id, status=(up.status if up else None), compact=False %}{% include "_status.html" %}{% endwith %}</div>
 </div>
 
-<div class="grid" style="grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)">
+<div class="split rev">
   <section class="card">
     <h2>Datos</h2>
     <dl class="kv">

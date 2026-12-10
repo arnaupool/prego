@@ -16,7 +16,7 @@
   <a class="stat" href="/correos"><b>{{ last.bulletin_date | fecha if last else '—' }}</b><span>último boletín</span></a>
 </div>
 
-<div class="grid" style="grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr)">
+<div class="split">
   <section class="card">
     {% if last %}
       <div class="pagehead" style="margin-bottom:.5rem">

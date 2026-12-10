@@ -4,7 +4,7 @@
 <p class="small"><a href="/filtros">← Filtros</a></p>
 <h1>{{ 'Editar filtro' if f else 'Nuevo filtro' }}</h1>
 <p class="muted">Los criterios se combinan: tienen que cumplirse todos los que rellenes. Sin mayúsculas ni acentos: <code>tecnic</code> encaja con «Tècnic/a».</p>
-<div class="grid" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)">
+<div class="split even">
   <form class="card" id="ff" method="post" action="/filtros/guardar">
     <input type="hidden" name="id" value="{{ f.id if f else '' }}">
     <label for="name">Nombre</label>
