@@ -88,14 +88,14 @@ def describe(rule: Mapping[str, list[str]]) -> str:
     """Resumen legible para las listas."""
     parts = []
     if rule.get("terms"):
-        parts.append("palabras: " + " | ".join(rule["terms"]))
+        parts.append("paraules: " + " | ".join(rule["terms"]))
     if rule.get("exclude"):
-        parts.append("sin: " + " | ".join(rule["exclude"]))
+        parts.append("sense: " + " | ".join(rule["exclude"]))
     if rule.get("kinds"):
-        parts.append({"emp": "empleo", "proc": "trámites"}.get(rule["kinds"][0], "") if len(rule["kinds"]) == 1
-                     else "empleo y trámites")
-    for key, label in (("ambitos", "ámbito"), ("tipos", "tipo"), ("provincias", "provincia"),
-                       ("organo", "órgano"), ("fase", "fase")):
+        parts.append({"emp": "ocupació", "proc": "tràmits"}.get(rule["kinds"][0], "") if len(rule["kinds"]) == 1
+                     else "ocupació i tràmits")
+    for key, label in (("ambitos", "àmbit"), ("tipos", "tipus"), ("provincias", "província"),
+                       ("organo", "òrgan"), ("fase", "fase")):
         if rule.get(key):
             parts.append(f"{label}: " + " | ".join(rule[key]))
-    return " · ".join(p for p in parts if p) or "sin criterios"
+    return " · ".join(p for p in parts if p) or "sense criteris"

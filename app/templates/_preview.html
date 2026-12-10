@@ -1,15 +1,15 @@
 {% if empty %}
-  <p class="muted">Escribe algún criterio.</p>
+  <p class="muted">Escriu algun criteri.</p>
 {% elif not hits %}
-  <p class="muted">Nada de los {{ n_processes }} procesos guardados encaja.</p>
+  <p class="muted">No encaixa cap dels {{ n_processes }} processos guardats.</p>
 {% else %}
-  <p class="muted small">{{ total }} de {{ n_processes }} procesos encajan{% if total > hits | length %} (se muestran los {{ hits | length }} más recientes){% endif %}. Puedes seguirlos desde aquí.</p>
+  <p class="muted small">Encaixen {{ total }} de {{ n_processes }} processos{% if total > hits | length %} (es mostren els {{ hits | length }} més recents){% endif %}. Pots seguir-los des d'ací.</p>
   {% for r in hits %}
     <div class="item">
       <div class="body">
         <div class="title"><a href="/procesos/{{ r.id }}" target="_blank">{{ r.title }}</a></div>
         <div class="meta">{{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %} · {{ r.last_date | fecha }}</div>
-        <span class="tag fase">{{ r.last_fase or 'Novedad' }}</span>
+        <span class="tag fase">{{ r.last_fase or 'Novetat' }}</span>
       </div>
       <div class="side">{% with pid=r.id, status=r.status, compact=True %}{% include "_status.html" %}{% endwith %}</div>
     </div>

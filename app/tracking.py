@@ -4,7 +4,7 @@ from __future__ import annotations
 from . import db
 
 STATUSES = ("candidato", "siguiendo", "ignorado")
-LABELS = {"candidato": "Candidato", "siguiendo": "Siguiendo", "ignorado": "Ignorado", None: "Sin marcar"}
+LABELS = {"candidato": "Candidat", "siguiendo": "Seguint", "ignorado": "Ignorat", None: "Sense marcar"}
 
 
 def get_status(user_id: int, process_id: int) -> str | None:

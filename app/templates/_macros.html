@@ -1,5 +1,5 @@
 {% macro entry_list(items) %}
-{# items: lista de (fila, filtros_que_encajan) de un boletín, en su orden #}
+{# items: llista de (fila, filtres_que_encaixen) d'un butlletí, en el seu orde #}
 {% set ns = namespace(group='') %}
 {% for r, hits in items %}
   {% set group = r.ambito or r.bloque %}
@@ -14,9 +14,9 @@
         {{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
       </div>
       <div>
-        <span class="tag fase">{{ r.fase or 'Novedad' }}</span>
+        <span class="tag fase">{{ r.fase or 'Novetat' }}</span>
         {% for h in hits %}<span class="tag filtro">🏷 {{ h }}</span> {% endfor %}
-        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">Sede ↗</a>
+        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">Seu ↗</a>
       </div>
     </div>
     <div class="side">
@@ -30,8 +30,8 @@
 {% if pages > 1 %}
 <div class="pager">
   {% if p > 1 %}<a class="btn small" href="{{ base }}p={{ p - 1 }}">← Anterior</a>{% endif %}
-  <span class="muted small">Página {{ p }} de {{ pages }}</span>
-  {% if p < pages %}<a class="btn small" href="{{ base }}p={{ p + 1 }}">Siguiente →</a>{% endif %}
+  <span class="muted small">Pàgina {{ p }} de {{ pages }}</span>
+  {% if p < pages %}<a class="btn small" href="{{ base }}p={{ p + 1 }}">Següent →</a>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}

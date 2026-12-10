@@ -1,4 +1,4 @@
-"""Avisos: resumen diario por Telegram y por correo, y alertas inmediatas a los administradores."""
+"""Avisos: resum diari per Telegram i per correu, i alertes immediates als administradors."""
 from __future__ import annotations
 
 import html
@@ -49,7 +49,7 @@ def smtp_setting(key: str) -> str:
 def telegram_api(method: str, payload: dict, token: str | None = None) -> dict:
     token = token or db.get_setting("telegram_token")
     if not token:
-        raise RuntimeError("No hay token de Telegram configurado")
+        raise RuntimeError("No hi ha cap token de Telegram configurat")
     r = httpx.post(f"https://api.telegram.org/bot{token}/{method}", json=payload, timeout=30)
     data = r.json()
     if not data.get("ok"):
@@ -70,7 +70,7 @@ def smtp_configured() -> bool:
 
 def send_email(to: str, subject: str, text: str, html_body: str) -> None:
     if not smtp_configured():
-        raise RuntimeError("El correo saliente (SMTP) no está configurado")
+        raise RuntimeError("El correu d'eixida (SMTP) no està configurat")
     sender = smtp_setting("smtp_user")
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -123,12 +123,12 @@ def _where(r) -> str:
 
 
 def _tg_entry(r) -> str:
-    late = f" <i>(boletín del {fmt_date(r['bulletin_date'])})</i>" if r["late"] else ""
+    late = f" <i>(butlletí del {fmt_date(r['bulletin_date'])})</i>" if r["late"] else ""
     lines = [f"<b>{html.escape(r['title'])}</b>{late}"]
     if _where(r):
         lines.append(html.escape(_where(r)))
-    lines.append(f"➡️ {html.escape(r['fase'] or 'Novedad')}")
-    links = [f'<a href="{html.escape(r["url"])}">Sede</a>']
+    lines.append(f"➡️ {html.escape(r['fase'] or 'Novetat')}")
+    links = [f'<a href="{html.escape(r["url"])}">Seu</a>']
     if process_link(r["pid"]):
         links.append(f'<a href="{html.escape(process_link(r["pid"]))}">Pregó</a>')
     lines.append(" · ".join(links))
@@ -136,7 +136,7 @@ def _tg_entry(r) -> str:
 
 
 def candidate_buttons(pid: int) -> list[list[dict]]:
-    row = [{"text": "⭐ Seguir", "callback_data": f"s:{pid}"}, {"text": "🙈 Ignorar", "callback_data": f"i:{pid}"}]
+    row = [{"text": "📌 Seguir", "callback_data": f"s:{pid}"}, {"text": "🙈 Ignorar", "callback_data": f"i:{pid}"}]
     return [row]
 
 
@@ -153,44 +153,44 @@ def send_digest_telegram(user, rows: list) -> None:
     updates, cands = _group(rows)
     chat = user["tg_chat_id"]
     if updates:
-        blocks = [f"📌 <b>Novedades de procesos que sigues</b> ({len(updates)})"] + [_tg_entry(r) for r in updates]
+        blocks = [f"📌 <b>Novetats dels processos que segueixes</b> ({len(updates)})"] + [_tg_entry(r) for r in updates]
         for text in chunks(blocks):
             send_telegram(chat, text)
     if not cands:
         return
     if len(cands) > MAX_CANDIDATE_MSGS:
-        blocks = [f"🔎 <b>{len(cands)} procesos nuevos encajan con tus filtros</b>"]
+        blocks = [f"🔎 <b>{len(cands)} processos nous encaixen amb els teus filtres</b>"]
         blocks += [_tg_entry(rs[-1]) for rs in cands.values()]
         if public_url():
-            blocks.append(f'Elige cuáles seguir en <a href="{public_url()}/procesos?estado=candidato">Pregó</a>.')
+            blocks.append(f'Tria quins vols seguir en <a href="{public_url()}/procesos?estado=candidato">Pregó</a>.')
         for text in chunks(blocks):
             send_telegram(chat, text)
         return
     n = len(cands)
-    s = "s" if n > 1 else ""
-    send_telegram(chat, f"🔎 <b>{n} proceso{s} nuevo{s} encaja{'n' if n > 1 else ''} con tus filtros</b>")
+    head = "1 procés nou encaixa" if n == 1 else f"{n} processos nous encaixen"
+    send_telegram(chat, f"🔎 <b>{head} amb els teus filtres</b>")
     for pid, rs in cands.items():
         text = "\n\n".join(_tg_entry(r) for r in rs)
         if rs[0]["filter_name"]:
-            text += f"\n🏷 Filtro: {html.escape(rs[0]['filter_name'])}"
+            text += f"\n🏷 Filtre: {html.escape(rs[0]['filter_name'])}"
         following = rs[0]["status"] == "siguiendo"
-        send_telegram(chat, text + ("\n✅ Ya lo sigues" if following else ""),
+        send_telegram(chat, text + ("\n✅ Ja el segueixes" if following else ""),
                       None if following else candidate_buttons(pid))
 
 
 def _mail_entry(r) -> str:
-    late = f' <span style="color:#888">(boletín del {fmt_date(r["bulletin_date"])})</span>' if r["late"] else ""
-    links = [f'<a href="{html.escape(r["url"])}">Ver en la sede</a>']
+    late = f' <span style="color:#888">(butlletí del {fmt_date(r["bulletin_date"])})</span>' if r["late"] else ""
+    links = [f'<a href="{html.escape(r["url"])}">Vore-ho en la seu</a>']
     if process_link(r["pid"]):
-        label = "Seguir o ignorar en Pregó" if r["reason"] == "candidato" else "Ver en Pregó"
+        label = "Seguir o ignorar en Pregó" if r["reason"] == "candidato" else "Vore-ho en Pregó"
         links.append(f'<a href="{html.escape(process_link(r["pid"]))}">{label}</a>')
     where = f'<div style="color:#555">{html.escape(_where(r))}</div>' if _where(r) else ""
     return (f'<li style="margin-bottom:12px"><b>{html.escape(r["title"])}</b>{late}{where}'
-            f'<div>➡️ {html.escape(r["fase"] or "Novedad")}</div><div>{" · ".join(links)}</div></li>')
+            f'<div>➡️ {html.escape(r["fase"] or "Novetat")}</div><div>{" · ".join(links)}</div></li>')
 
 
 def _text_entry(r) -> str:
-    parts = [f"- {r['title']}", f"  {_where(r)}" if _where(r) else "", f"  Fase: {r['fase'] or 'Novedad'}",
+    parts = [f"- {r['title']}", f"  {_where(r)}" if _where(r) else "", f"  Fase: {r['fase'] or 'Novetat'}",
              f"  {r['url']}"]
     return "\n".join(p for p in parts if p)
 
@@ -199,17 +199,17 @@ def send_digest_email(user, rows: list) -> None:
     updates, cands = _group(rows)
     flat_cands = [r for rs in cands.values() for r in rs]
     n = len(updates) + len(cands)
-    subject = f"Pregó: {n} novedad{'es' if n != 1 else ''}"
+    subject = f"Pregó: {n} {'novetat' if n == 1 else 'novetats'}"
     html_parts, text_parts = [], []
     if updates:
-        html_parts.append(f"<h3>📌 Procesos que sigues ({len(updates)})</h3><ul>"
+        html_parts.append(f"<h3>📌 Processos que segueixes ({len(updates)})</h3><ul>"
                           + "".join(_mail_entry(r) for r in updates) + "</ul>")
-        text_parts.append("PROCESOS QUE SIGUES\n" + "\n".join(_text_entry(r) for r in updates))
+        text_parts.append("PROCESSOS QUE SEGUEIXES\n" + "\n".join(_text_entry(r) for r in updates))
     if flat_cands:
-        html_parts.append(f"<h3>🔎 Encajan con tus filtros ({len(cands)})</h3><ul>"
+        html_parts.append(f"<h3>🔎 Encaixen amb els teus filtres ({len(cands)})</h3><ul>"
                           + "".join(_mail_entry(r) for r in flat_cands) + "</ul>")
-        text_parts.append("ENCAJAN CON TUS FILTROS\n" + "\n".join(_text_entry(r) for r in flat_cands))
-    foot = f'<p style="color:#888;font-size:12px">Pregó · <a href="{public_url()}/ajustes">Ajustes de avisos</a></p>' \
+        text_parts.append("ENCAIXEN AMB ELS TEUS FILTRES\n" + "\n".join(_text_entry(r) for r in flat_cands))
+    foot = f'<p style="color:#888;font-size:12px">Pregó · <a href="{public_url()}/ajustes?tab=avisos">Configuració dels avisos</a></p>' \
         if public_url() else '<p style="color:#888;font-size:12px">Pregó</p>'
     body = ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;max-width:700px">'
             + "".join(html_parts) + foot + "</div>")
@@ -217,16 +217,16 @@ def send_digest_email(user, rows: list) -> None:
 
 
 def send_digest(user) -> str:
-    """Envía lo pendiente por los canales activos. Devuelve un texto para los registros."""
+    """Envia el que hi ha pendent pels canals actius. Torna un text per als registres."""
     rows = pending(user["id"])
     rows = [r for r in rows if not (r["reason"] == "candidato" and r["status"] == "ignorado")]
     ids = [r["nid"] for r in pending(user["id"])]
     if not ids:
-        return "nada pendiente"
+        return "no hi ha res pendent"
     sent, errors = [], []
     if not rows:  # solo quedaban candidatos ya ignorados
         _mark_sent(ids)
-        return "nada pendiente"
+        return "no hi ha res pendent"
     if user["notify_telegram"] and user["tg_chat_id"]:
         try:
             send_digest_telegram(user, rows)
@@ -236,17 +236,17 @@ def send_digest(user) -> str:
     if user["notify_email"] and user["email"]:
         try:
             send_digest_email(user, rows)
-            sent.append("correo")
+            sent.append("correu")
         except Exception as e:  # noqa: BLE001
-            errors.append(f"correo: {e}")
+            errors.append(f"correu: {e}")
     if sent:
         _mark_sent(ids)
     for err in errors:
-        db.event("error", f"Resumen de {user['username']} — {err}")
+        db.event("error", f"Resum de {user['username']} — {err}")
     if sent:
-        db.event("info", f"Resumen enviado a {user['username']} ({', '.join(sent)}): {len(rows)} novedades")
-        return "enviado por " + ", ".join(sent)
-    return "sin canal disponible" if not errors else "fallo al enviar"
+        db.event("info", f"Resum enviat a {user['username']} ({', '.join(sent)}): {len(rows)} novetats")
+        return "enviat per " + ", ".join(sent)
+    return "sense cap canal disponible" if not errors else "no s'ha pogut enviar"
 
 
 def _mark_sent(ids: list[int]) -> None:
@@ -262,29 +262,29 @@ def alert_admins(message: str) -> None:
             if u["notify_telegram"] and u["tg_chat_id"]:
                 send_telegram(u["tg_chat_id"], "⚠️ <b>Pregó</b>\n" + html.escape(message))
             if u["notify_email"] and u["email"]:
-                send_email(u["email"], "Pregó: aviso del sistema", message,
+                send_email(u["email"], "Pregó: avís del sistema", message,
                            f"<p>⚠️ {html.escape(message)}</p>")
         except Exception as e:  # noqa: BLE001
-            log.warning("No se pudo avisar a %s: %s", u["username"], e)
+            log.warning("No s'ha pogut avisar %s: %s", u["username"], e)
 
 
 def send_test(user) -> list[str]:
     results = []
     if user["tg_chat_id"]:
         try:
-            send_telegram(user["tg_chat_id"], "✅ Prueba de Pregó: los avisos por Telegram funcionan.")
-            results.append("Telegram: enviado")
+            send_telegram(user["tg_chat_id"], "✅ Prova de Pregó: els avisos per Telegram funcionen.")
+            results.append("Telegram: enviat")
         except Exception as e:  # noqa: BLE001
             results.append(f"Telegram: {e}")
     else:
-        results.append("Telegram: sin vincular")
+        results.append("Telegram: sense vincular")
     if user["email"]:
         try:
-            send_email(user["email"], "Pregó: prueba", "Los avisos por correo funcionan.",
-                       "<p>✅ Los avisos por correo de Pregó funcionan.</p>")
-            results.append("Correo: enviado")
+            send_email(user["email"], "Pregó: prova", "Els avisos per correu funcionen.",
+                       "<p>✅ Els avisos per correu de Pregó funcionen.</p>")
+            results.append("Correu: enviat")
         except Exception as e:  # noqa: BLE001
-            results.append(f"Correo: {e}")
+            results.append(f"Correu: {e}")
     else:
-        results.append("Correo: sin dirección")
+        results.append("Correu: sense adreça")
     return results

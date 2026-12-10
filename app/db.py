@@ -110,6 +110,14 @@ CREATE TABLE IF NOT EXISTS notifications (
     UNIQUE (user_id, entry_id)
 );
 
+-- Valors vistos d'àmbit, tipus i província: només creix (per a les llistes dels filtres)
+CREATE TABLE IF NOT EXISTS catalog (
+    field TEXT NOT NULL,               -- ambito | tipo | provincia
+    value TEXT NOT NULL,
+    first_seen TEXT,                   -- data del primer butlletí on va eixir
+    PRIMARY KEY (field, value)
+);
+
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
@@ -118,6 +126,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 """
 
+CATALOG_FIELDS = ("ambito", "tipo", "provincia")
 _lock = threading.Lock()
 _initialized = False
 
@@ -145,6 +154,13 @@ def init() -> None:
         conn = _connect()
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        # Omple el catàleg amb el que ja hi haja (bases de dades d'abans del catàleg)
+        for field in CATALOG_FIELDS:
+            conn.execute(
+                f"INSERT INTO catalog(field, value, first_seen) SELECT ?, {field}, MIN(first_date) FROM processes"
+                f" WHERE {field} != '' GROUP BY {field} ON CONFLICT(field, value) DO UPDATE SET"
+                " first_seen = MIN(COALESCE(first_seen, excluded.first_seen), COALESCE(excluded.first_seen, first_seen))",
+                (field,))
         conn.commit()
         conn.close()
         _initialized = True

@@ -1,4 +1,4 @@
-"""Pregó: web (FastAPI + Jinja + htmx) y arranque de las tareas de fondo."""
+"""Pregó: web (FastAPI + Jinja + htmx) i arrancada de les tasques de fons."""
 from __future__ import annotations
 
 import asyncio
@@ -8,6 +8,7 @@ import math
 import re
 import secrets
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -21,10 +22,15 @@ from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logging.getLogger("httpx").setLevel(logging.WARNING)  # registraría las URL con el token del bot
+logging.getLogger("httpx").setLevel(logging.WARNING)  # registraria les URL amb el token del bot
 log = logging.getLogger("prego")
 HERE = Path(__file__).parent
 PER_PAGE = 50
+NEW_DAYS = 30  # durant quants dies es marca com a «nou» un àmbit o tipus
+
+WEEKDAYS = ("dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge")
+MONTHS = ("gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre",
+          "novembre", "desembre")
 
 
 @asynccontextmanager
@@ -44,8 +50,6 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Pregó", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.filters["fecha"] = notify.fmt_date
-templates.env.globals.update(version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS)
 
 
 def fmt_dt(iso: str | None) -> str:
@@ -54,21 +58,32 @@ def fmt_dt(iso: str | None) -> str:
     return f"{notify.fmt_date(iso[:10])} {iso[11:16]}"
 
 
-templates.env.filters["fechahora"] = fmt_dt
+def long_date(iso: str | None) -> str:
+    """«dijous, 10 de desembre de 2026»"""
+    if not iso:
+        return "—"
+    d = date.fromisoformat(iso[:10])
+    month = MONTHS[d.month - 1]
+    de = "d'" if month[0] in "aeiou" else "de "
+    return f"{WEEKDAYS[d.weekday()]}, {d.day} {de}{month} de {d.year}"
+
+
+templates.env.filters.update(fecha=notify.fmt_date, fechahora=fmt_dt, llarga=long_date)
+templates.env.globals.update(version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS)
 
 PUBLIC = {"/login", "/static/style.css", "/static/icon.svg", "/manifest.webmanifest"}
 
 
-# ------------------------------------------------------------------ sesión y protección
+# ------------------------------------------------------------------ sessió i protecció
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
     if request.method == "POST":
-        # Protección CSRF: un formulario de otra web no puede publicar aquí
+        # Protecció CSRF: un formulari d'una altra web no pot publicar ací
         origin = request.headers.get("origin") or request.headers.get("referer")
         if origin and urlparse(origin).netloc != request.headers.get("host", ""):
-            return Response("Origen no permitido", status_code=403)
+            return Response("Origen no permés", status_code=403)
     user = auth.user_from_session(request.cookies.get(auth.COOKIE))
     request.state.user = user
     if user is None and path not in PUBLIC and not path.startswith("/static/"):
@@ -96,7 +111,7 @@ def back(url: str, ok: str = "", err: str = "") -> RedirectResponse:
 
 def require_admin(request: Request):
     if not request.state.user["is_admin"]:
-        raise HTTPException(403, "Solo para administradores")
+        raise HTTPException(403, "Només per a administradors")
 
 
 def safe_next(value: str | None) -> str:
@@ -106,7 +121,8 @@ def safe_next(value: str | None) -> str:
 @app.get("/login", response_class=HTMLResponse)
 async def login_form(request: Request, next: str = "/"):
     no_users = db.one("SELECT 1 FROM users LIMIT 1") is None
-    return page(request, "login.html", next=safe_next(next), no_users=no_users)
+    return page(request, "login.html", next=safe_next(next), no_users=no_users,
+                bootstrap_error=db.get_setting("bootstrap_error") if no_users else "")
 
 
 @app.post("/login")
@@ -114,7 +130,7 @@ async def login(request: Request, username: str = Form(""), password: str = Form
     user = auth.authenticate(username, password)
     if not user:
         await asyncio.sleep(1)
-        return back(f"/login?next={quote(safe_next(next))}", err="Usuario o contraseña incorrectos")
+        return back(f"/login?next={quote(safe_next(next))}", err="Usuari o contrasenya incorrectes")
     resp = RedirectResponse(safe_next(next), status_code=303)
     resp.set_cookie(auth.COOKIE, auth.make_session(user), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
@@ -130,12 +146,13 @@ async def logout():
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    return {"name": "Pregó", "short_name": "Pregó", "start_url": "/", "display": "standalone",
+    return {"name": "Pregó", "short_name": "Pregó", "start_url": "/", "display": "standalone", "lang": "ca-valencia",
             "background_color": "#ffffff", "theme_color": "#0f766e",
-            "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+            "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+                      {"src": "/static/icon.png", "sizes": "256x256", "type": "image/png"}]}
 
 
-# ------------------------------------------------------------------ utilidades de datos
+# ------------------------------------------------------------------ utilitats de dades
 
 def user_rules(uid: int, only_active: bool = True) -> list[tuple]:
     sql = "SELECT * FROM filters WHERE user_id = ?" + (" AND active = 1" if only_active else "") + " ORDER BY name"
@@ -147,40 +164,72 @@ def matching_filters(rules: list[tuple], item) -> list[str]:
     return [f["name"] for f, rule in rules if filters.matches(rule, it)]
 
 
-def distinct_values() -> dict[str, list[str]]:
-    out = {}
-    for col in ("ambito", "tipo", "provincia"):
-        out[col] = [r[col] for r in db.all(f"SELECT DISTINCT {col} FROM processes WHERE {col} != '' ORDER BY {col}")]
+def catalog_values() -> dict[str, list[dict]]:
+    """Valors per a les llistes dels filtres; «nou» si va eixir per primera vegada fa poc."""
+    limit = (date.fromisoformat(db.today()) - timedelta(days=NEW_DAYS)).isoformat()
+    out: dict[str, list[dict]] = {f: [] for f in db.CATALOG_FIELDS}
+    for r in db.all("SELECT * FROM catalog ORDER BY value"):
+        out[r["field"]].append({"value": r["value"], "nou": bool(r["first_seen"] and r["first_seen"] >= limit),
+                                "first_seen": r["first_seen"]})
     return out
 
 
-# ------------------------------------------------------------------ inicio
+def entry_rows(uid: int, where: str, params: tuple) -> list:
+    return db.all(
+        "SELECT e.*, p.kind, p.organo, p.ambito, p.tipo, p.provincia, p.bloque, p.id AS pid, up.status"
+        " FROM entries e JOIN processes p ON p.id = e.process_id JOIN emails m ON m.id = e.email_id"
+        " LEFT JOIN user_process up ON up.process_id = p.id AND up.user_id = ?"
+        f" WHERE {where} ORDER BY e.email_id, e.position", (uid, *params))
+
+
+# ------------------------------------------------------------------ inici: butlletí per dies
+
+VIEWS = {"tots": "Tots", "filtres": "Encaixen amb els meus filtres", "seguint": "Els que seguisc"}
+
 
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
+async def home(request: Request, dia: str = "", ver: str = "tots"):
     uid = request.state.user["id"]
-    last = db.one("SELECT * FROM emails ORDER BY bulletin_date DESC, id DESC LIMIT 1")
+    days = [r["d"] for r in db.all("SELECT DISTINCT bulletin_date AS d FROM emails WHERE bulletin_date IS NOT NULL"
+                                   " ORDER BY bulletin_date")]
+    note = ""
+    current = days[-1] if days else None
+    if dia and days:
+        if dia in days:
+            current = dia
+        else:
+            before = [d for d in days if d < dia]
+            current = before[-1] if before else days[0]
+            note = f"El {notify.fmt_date(dia)} no hi ha butlletí: es mostra el del {notify.fmt_date(current)}."
+    prev_day = next_day = None
+    items, total = [], 0
     rules = user_rules(uid)
-    items = []
-    if last:
-        rows = db.all(
-            "SELECT e.*, p.kind, p.organo, p.ambito, p.tipo, p.provincia, p.bloque, p.id AS pid, up.status"
-            " FROM entries e JOIN processes p ON p.id = e.process_id"
-            " LEFT JOIN user_process up ON up.process_id = p.id AND up.user_id = ?"
-            " WHERE e.email_id = ? ORDER BY e.position", (uid, last["id"]))
+    if current:
+        i = days.index(current)
+        prev_day = days[i - 1] if i > 0 else None
+        next_day = days[i + 1] if i + 1 < len(days) else None
+        rows = entry_rows(uid, "m.bulletin_date = ?", (current,))
+        total = len(rows)
         items = [(r, matching_filters(rules, r)) for r in rows]
+        if ver == "filtres":
+            items = [(r, h) for r, h in items if h]
+        elif ver == "seguint":
+            items = [(r, h) for r, h in items if r["status"] == "siguiendo"]
+    mails = db.all("SELECT id, subject FROM emails WHERE bulletin_date = ? ORDER BY id", (current,)) if current else []
+    counts = {r["status"]: r["n"] for r in db.all(
+        "SELECT status, COUNT(*) AS n FROM user_process WHERE user_id = ? GROUP BY status", (uid,))}
+    pend = db.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND sent_at IS NULL", (uid,))["n"]
     followed = db.all(
         "SELECT e.*, p.title AS ptitle, p.organo, p.id AS pid FROM entries e JOIN processes p ON p.id = e.process_id"
         " JOIN user_process up ON up.process_id = p.id AND up.user_id = ? AND up.status = 'siguiendo'"
         " ORDER BY e.bulletin_date DESC, e.position LIMIT 15", (uid,))
-    counts = {r["status"]: r["n"] for r in db.all(
-        "SELECT status, COUNT(*) AS n FROM user_process WHERE user_id = ? GROUP BY status", (uid,))}
-    pend = db.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND sent_at IS NULL", (uid,))["n"]
-    return page(request, "inicio.html", "inicio", last=last, items=items, followed=followed, counts=counts,
-                pending=pend, has_filters=bool(rules), imap_ok=imap_client.configured())
+    return page(request, "inicio.html", "inicio", followed=followed, current=current, prev_day=prev_day, next_day=next_day,
+                first_day=days[0] if days else None, last_day=days[-1] if days else None, note=note,
+                items=items, total=total, ver=ver if ver in VIEWS else "tots", views=VIEWS, mails=mails,
+                counts=counts, pending=pend, has_filters=bool(rules), imap_ok=imap_client.configured())
 
 
-# ------------------------------------------------------------------ procesos
+# ------------------------------------------------------------------ processos
 
 @app.get("/procesos", response_class=HTMLResponse)
 async def processes(request: Request, estado: str = "siguiendo", q: str = "", tipo: str = "", p: int = 1):
@@ -217,7 +266,7 @@ async def process_detail(request: Request, pid: int):
     uid = request.state.user["id"]
     proc = db.one("SELECT * FROM processes WHERE id = ?", (pid,))
     if not proc:
-        raise HTTPException(404, "No existe ese proceso")
+        raise HTTPException(404, "No existeix eixe procés")
     entries = db.all(
         "SELECT e.*, m.subject, m.id AS mid FROM entries e JOIN emails m ON m.id = e.email_id"
         " WHERE e.process_id = ? ORDER BY e.bulletin_date DESC, e.email_id DESC, e.position DESC", (pid,))
@@ -241,7 +290,7 @@ async def process_status(request: Request, pid: int, estado: str = Form(...), co
     return back(request.headers.get("referer") or f"/procesos/{pid}")
 
 
-# ------------------------------------------------------------------ correos
+# ------------------------------------------------------------------ correus
 
 @app.get("/correos", response_class=HTMLResponse)
 async def emails(request: Request, p: int = 1):
@@ -262,13 +311,9 @@ async def email_detail(request: Request, eid: int):
     uid = request.state.user["id"]
     mail = db.one("SELECT * FROM emails WHERE id = ?", (eid,))
     if not mail:
-        raise HTTPException(404, "No existe ese correo")
+        raise HTTPException(404, "No existeix eixe correu")
     rules = user_rules(uid)
-    rows = db.all(
-        "SELECT e.*, p.kind, p.organo, p.ambito, p.tipo, p.provincia, p.bloque, p.id AS pid, up.status"
-        " FROM entries e JOIN processes p ON p.id = e.process_id"
-        " LEFT JOIN user_process up ON up.process_id = p.id AND up.user_id = ?"
-        " WHERE e.email_id = ? ORDER BY e.position", (uid, eid))
+    rows = entry_rows(uid, "e.email_id = ?", (eid,))
     return page(request, "correo.html", "correos", mail=mail, items=[(r, matching_filters(rules, r)) for r in rows])
 
 
@@ -276,14 +321,14 @@ def _mail_file(eid: int) -> Path:
     mail = db.one("SELECT raw_file FROM emails WHERE id = ?", (eid,))
     path = EMAILS_DIR / mail["raw_file"] if mail else None
     if not path or not path.exists():
-        raise HTTPException(404, "No se encuentra el archivo del correo")
+        raise HTTPException(404, "No es troba el fitxer del correu")
     return path
 
 
 @app.get("/correos/{eid}/original")
 async def email_original(eid: int):
     html = parse_eml(_mail_file(eid).read_bytes()).html
-    # Se muestra dentro de un iframe aislado: sin scripts ni acceso a la sesión
+    # Es mostra dins d'un iframe aïllat: sense scripts ni accés a la sessió
     return HTMLResponse(html, headers={"Content-Security-Policy": "sandbox allow-popups allow-popups-to-escape-sandbox",
                                        "X-Frame-Options": "SAMEORIGIN"})
 
@@ -294,7 +339,7 @@ async def email_download(eid: int):
     return FileResponse(path, media_type="message/rfc822", filename=path.name)
 
 
-# ------------------------------------------------------------------ filtros
+# ------------------------------------------------------------------ filtres
 
 FILTER_FIELDS = ("terms", "exclude", "organo", "fase")
 
@@ -327,7 +372,7 @@ async def filter_form(request: Request, fid: int | None = None):
         if not f:
             raise HTTPException(404)
         rule = filters.load(f["rule"])
-    return page(request, "filtro_form.html", "filtros", f=f, rule=rule, values=distinct_values())
+    return page(request, "filtro_form.html", "filtros", f=f, rule=rule, values=catalog_values(), new_days=NEW_DAYS)
 
 
 @app.post("/filtros/guardar")
@@ -335,16 +380,18 @@ async def filter_save(request: Request):
     uid = request.state.user["id"]
     form = await request.form()
     rule = _rule_from_form(form)
-    name = str(form.get("name", "")).strip() or "Filtro sin nombre"
+    name = str(form.get("name", "")).strip() or "Filtre sense nom"
     fid = str(form.get("id", ""))
     if filters.is_empty(rule):
-        return back(f"/filtros/{fid}" if fid else "/filtros/nuevo", err="Pon al menos un criterio (palabras, ámbito…)")
+        return back(f"/filtros/{fid}" if fid else "/filtros/nuevo",
+                    err="Posa almenys un criteri (paraules, àmbit…)")
     if fid.isdigit() and db.one("SELECT 1 FROM filters WHERE id = ? AND user_id = ?", (int(fid), uid)):
-        db.run("UPDATE filters SET name = ?, rule = ? WHERE id = ?", (name, json.dumps(rule, ensure_ascii=False), int(fid)))
+        db.run("UPDATE filters SET name = ?, rule = ? WHERE id = ?",
+               (name, json.dumps(rule, ensure_ascii=False), int(fid)))
     else:
         db.run("INSERT INTO filters(user_id, name, rule, created_at) VALUES(?,?,?,?)",
                (uid, name, json.dumps(rule, ensure_ascii=False), db.now()))
-    return back("/filtros", ok=f"Filtro «{name}» guardado")
+    return back("/filtros", ok=f"S'ha guardat el filtre «{name}»")
 
 
 @app.post("/filtros/{fid}/activar")
@@ -356,7 +403,7 @@ async def filter_toggle(request: Request, fid: int):
 @app.post("/filtros/{fid}/borrar")
 async def filter_delete(request: Request, fid: int):
     db.run("DELETE FROM filters WHERE id = ? AND user_id = ?", (fid, request.state.user["id"]))
-    return back("/filtros", ok="Filtro borrado")
+    return back("/filtros", ok="S'ha esborrat el filtre")
 
 
 @app.post("/filtros/vista-previa", response_class=HTMLResponse)
@@ -374,28 +421,46 @@ async def filter_preview(request: Request):
         "n_processes": db.one("SELECT COUNT(*) AS n FROM processes")["n"]})
 
 
-# ------------------------------------------------------------------ ajustes personales
+# ------------------------------------------------------------------ configuració (en pestanyes)
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+USER_TABS = {"avisos": "Avisos", "compte": "Compte"}
+ADMIN_TABS = {"bustia": "Bústia", "eixida": "Correu d'eixida", "bot": "Bot de Telegram", "general": "General",
+              "importar": "Importar", "registre": "Registre"}
+
+
+def settings_url(tab: str) -> str:
+    return f"/ajustes?tab={tab}"
 
 
 @app.get("/ajustes", response_class=HTMLResponse)
-async def settings_page(request: Request):
+async def settings_page(request: Request, tab: str = "avisos"):
     user = request.state.user
-    ctx = {"bot": db.get_setting("telegram_bot_username"), "tg_token": bool(db.get_setting("telegram_token")),
-           "smtp_ok": notify.smtp_configured()}
+    tabs = dict(USER_TABS)
     if user["is_admin"]:
+        tabs.update(ADMIN_TABS)
+    if tab not in tabs:
+        tab = "avisos"
+    ctx = {"tab": tab, "user_tabs": USER_TABS, "admin_tabs": ADMIN_TABS if user["is_admin"] else {},
+           "bot": db.get_setting("telegram_bot_username"), "smtp_ok": notify.smtp_configured()}
+    if tab == "bustia":
         keys = ("imap_host", "imap_port", "imap_user", "imap_folder", "poll_minutes")
         ctx["imap"] = {k: imap_client.setting(k) for k in keys}
         ctx["imap"]["has_password"] = bool(db.get_setting("imap_password"))
-        ctx["smtp"] = {k: db.get_setting(k, notify.SMTP_DEFAULTS.get(k, "")) for k in ("smtp_host", "smtp_port", "smtp_user")}
-        ctx["smtp"]["has_password"] = bool(db.get_setting("smtp_password"))
-        ctx["public_url"] = db.get_setting("public_url")
         ctx["imap_last_check"] = db.get_setting("imap_last_check")
         ctx["imap_last_error"] = db.get_setting("imap_last_error")
+    elif tab == "eixida":
+        ctx["smtp"] = {k: db.get_setting(k, notify.SMTP_DEFAULTS.get(k, ""))
+                       for k in ("smtp_host", "smtp_port", "smtp_user")}
+        ctx["smtp"]["has_password"] = bool(db.get_setting("smtp_password"))
+    elif tab == "bot":
         ctx["telegram_error"] = db.get_setting("telegram_error")
-        ctx["events"] = db.all("SELECT * FROM events ORDER BY id DESC LIMIT 60")
+    elif tab == "general":
+        ctx["public_url"] = db.get_setting("public_url")
+    elif tab == "importar":
         ctx["n_emails"] = db.one("SELECT COUNT(*) AS n FROM emails")["n"]
+    elif tab == "registre":
+        ctx["events"] = db.all("SELECT * FROM events ORDER BY id DESC LIMIT 200")
     return page(request, "ajustes.html", "ajustes", **ctx)
 
 
@@ -405,28 +470,28 @@ async def settings_notify(request: Request, email: str = Form(""), notify_email:
     user = request.state.user
     email = email.strip()
     if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-        return back("/ajustes", err="La dirección de correo no parece válida")
+        return back(settings_url("avisos"), err="L'adreça de correu no pareix vàlida")
     if not TIME_RE.match(digest_time):
-        return back("/ajustes", err="Hora no válida (formato HH:MM)")
+        return back(settings_url("avisos"), err="Hora no vàlida (format HH:MM)")
     db.run("UPDATE users SET email = ?, notify_email = ?, notify_telegram = ?, digest_time = ? WHERE id = ?",
            (email, int(bool(notify_email and email)), int(bool(notify_telegram and user["tg_chat_id"])),
             digest_time, user["id"]))
-    return back("/ajustes", ok="Preferencias de avisos guardadas")
+    return back(settings_url("avisos"), ok="S'han guardat les preferències d'avisos")
 
 
 @app.post("/ajustes/password")
 async def settings_password(request: Request, current: str = Form(""), new: str = Form(""), repeat: str = Form("")):
     user = request.state.user
     if not auth.check_password(current, user["password_hash"]):
-        return back("/ajustes", err="La contraseña actual no es correcta")
+        return back(settings_url("compte"), err="La contrasenya actual no és correcta")
     if new != repeat:
-        return back("/ajustes", err="Las contraseñas nuevas no coinciden")
+        return back(settings_url("compte"), err="Les contrasenyes noves no coincidixen")
     try:
         auth.set_password(user["id"], new)
     except ValueError as e:
-        return back("/ajustes", err=str(e))
+        return back(settings_url("compte"), err=str(e))
     fresh = db.one("SELECT * FROM users WHERE id = ?", (user["id"],))
-    resp = back("/ajustes", ok="Contraseña cambiada")
+    resp = back(settings_url("compte"), ok="S'ha canviat la contrasenya")
     resp.set_cookie(auth.COOKIE, auth.make_session(fresh), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
     return resp
@@ -435,31 +500,31 @@ async def settings_password(request: Request, current: str = Form(""), new: str 
 @app.post("/ajustes/telegram/vincular")
 async def telegram_link(request: Request):
     if not db.get_setting("telegram_bot_username"):
-        return back("/ajustes", err="El bot de Telegram aún no está configurado (lo hace un administrador)")
+        return back(settings_url("avisos"), err="El bot de Telegram encara no està configurat (ho fa un administrador)")
     db.run("UPDATE users SET tg_link_code = ? WHERE id = ?", (secrets.token_urlsafe(12), request.state.user["id"]))
-    return back("/ajustes#telegram")
+    return back(settings_url("avisos") + "#telegram")
 
 
 @app.post("/ajustes/telegram/desvincular")
 async def telegram_unlink(request: Request):
     db.run("UPDATE users SET tg_chat_id = NULL, tg_name = NULL, tg_link_code = NULL, notify_telegram = 0 WHERE id = ?",
            (request.state.user["id"],))
-    return back("/ajustes", ok="Telegram desvinculado")
+    return back(settings_url("avisos"), ok="S'ha desvinculat Telegram")
 
 
 @app.post("/ajustes/prueba")
 async def settings_test(request: Request):
     results = await asyncio.to_thread(notify.send_test, request.state.user)
-    return back("/ajustes", ok=" · ".join(results))
+    return back(settings_url("avisos"), ok=" · ".join(results))
 
 
 @app.post("/ajustes/enviar-ahora")
 async def settings_send_now(request: Request):
     result = await asyncio.to_thread(notify.send_digest, request.state.user)
-    return back("/ajustes", ok=f"Resumen: {result}")
+    return back(settings_url("avisos"), ok=f"Resum: {result}")
 
 
-# ------------------------------------------------------------------ administración
+# ------------------------------------------------------------------ administració
 
 def _save(key: str, value: str, keep_if_empty: bool = False) -> None:
     value = value.strip()
@@ -474,18 +539,18 @@ async def admin_mailbox(request: Request, imap_host: str = Form(""), imap_port: 
                         poll_minutes: str = Form("30")):
     require_admin(request)
     if not imap_port.strip().isdigit() or not poll_minutes.strip().isdigit():
-        return back("/ajustes#buzon", err="Puerto e intervalo deben ser números")
+        return back(settings_url("bustia"), err="El port i l'interval han de ser números")
     old = (db.get_setting("imap_host"), db.get_setting("imap_user"), db.get_setting("imap_folder"))
     _save("imap_host", imap_host)
     _save("imap_port", imap_port)
     _save("imap_user", imap_user)
-    _save("imap_password", imap_password.replace(" ", ""), keep_if_empty=True)  # Gmail la muestra en grupos
+    _save("imap_password", imap_password.replace(" ", ""), keep_if_empty=True)  # Gmail la mostra en grups
     _save("imap_folder", imap_folder or "INBOX")
     _save("poll_minutes", str(max(5, int(poll_minutes))))
     if old != (db.get_setting("imap_host"), db.get_setting("imap_user"), db.get_setting("imap_folder")):
-        db.set_setting("imap_uidvalidity", "")  # otro buzón: empezar desde el principio
+        db.set_setting("imap_uidvalidity", "")  # una altra bústia: començar des del principi
     background.request_check()
-    return back("/ajustes#buzon", ok="Buzón guardado; se comprobará enseguida")
+    return back(settings_url("bustia"), ok="S'ha guardat la bústia; es comprovarà de seguida")
 
 
 @app.post("/admin/buzon/probar")
@@ -493,9 +558,9 @@ async def admin_mailbox_test(request: Request):
     require_admin(request)
     try:
         msg = await asyncio.to_thread(imap_client.test_connection)
-        return back("/ajustes#buzon", ok=msg)
+        return back(settings_url("bustia"), ok=msg)
     except Exception as e:  # noqa: BLE001
-        return back("/ajustes#buzon", err=f"No se pudo conectar: {e}")
+        return back(settings_url("bustia"), err=f"No s'ha pogut connectar: {e}")
 
 
 @app.post("/admin/buzon/comprobar")
@@ -503,10 +568,10 @@ async def admin_mailbox_check(request: Request):
     require_admin(request)
     summary = await background.check_mail()
     if summary is None:
-        err = db.get_setting("imap_last_error") or "El buzón no está configurado"
-        return back("/ajustes#buzon", err=err)
-    return back("/ajustes#buzon", ok="Comprobado: {leidos} correos nuevos, {boletines} boletines, "
-                                     "{duplicados} repetidos, {otros} que no son boletines".format(**summary))
+        err = db.get_setting("imap_last_error") or "La bústia no està configurada"
+        return back(settings_url("bustia"), err=err)
+    return back(settings_url("bustia"), ok="Comprovat: {leidos} correus nous, {boletines} butlletins, "
+                                           "{duplicados} repetits, {otros} que no són butlletins".format(**summary))
 
 
 @app.post("/admin/smtp")
@@ -517,22 +582,22 @@ async def admin_smtp(request: Request, smtp_host: str = Form(""), smtp_port: str
     _save("smtp_port", smtp_port)
     _save("smtp_user", smtp_user)
     _save("smtp_password", smtp_password.replace(" ", ""), keep_if_empty=True)
-    return back("/ajustes#smtp", ok="Correo saliente guardado")
+    return back(settings_url("eixida"), ok="S'ha guardat el correu d'eixida")
 
 
 @app.post("/admin/telegram")
 async def admin_telegram(request: Request, telegram_token: str = Form("")):
     require_admin(request)
     token = telegram_token.strip()
-    if token:
-        try:
-            me = await asyncio.to_thread(notify.telegram_api, "getMe", {}, token)
-        except Exception as e:  # noqa: BLE001
-            return back("/ajustes#bot", err=f"Token no válido: {e}")
-        db.set_setting("telegram_token", token)
-        db.set_setting("telegram_bot_username", me.get("username", ""))
-        return back("/ajustes#bot", ok=f"Bot @{me.get('username')} configurado")
-    return back("/ajustes#bot", err="Pega el token que te da @BotFather")
+    if not token:
+        return back(settings_url("bot"), err="Apega el token que et dona @BotFather")
+    try:
+        me = await asyncio.to_thread(notify.telegram_api, "getMe", {}, token)
+    except Exception as e:  # noqa: BLE001
+        return back(settings_url("bot"), err=f"Token no vàlid: {e}")
+    db.set_setting("telegram_token", token)
+    db.set_setting("telegram_bot_username", me.get("username", ""))
+    return back(settings_url("bot"), ok=f"S'ha configurat el bot @{me.get('username')}")
 
 
 @app.post("/admin/telegram/quitar")
@@ -540,7 +605,7 @@ async def admin_telegram_remove(request: Request):
     require_admin(request)
     db.set_setting("telegram_token", "")
     db.set_setting("telegram_bot_username", "")
-    return back("/ajustes#bot", ok="Bot desconectado")
+    return back(settings_url("bot"), ok="S'ha desconnectat el bot")
 
 
 @app.post("/admin/general")
@@ -548,9 +613,9 @@ async def admin_general(request: Request, public_url: str = Form("")):
     require_admin(request)
     url = public_url.strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
-        return back("/ajustes#general", err="La URL debe empezar por http:// o https://")
+        return back(settings_url("general"), err="L'URL ha de començar per http:// o https://")
     db.set_setting("public_url", url)
-    return back("/ajustes#general", ok="Guardado")
+    return back(settings_url("general"), ok="S'ha guardat")
 
 
 @app.post("/admin/importar")
@@ -563,27 +628,29 @@ async def admin_import(request: Request, files: list[UploadFile]):
             continue
         res = await asyncio.to_thread(ingest.ingest, data, "subida", False)
         counts[res.status] = counts.get(res.status, 0) + 1
-    msg = (f"Importados {counts['ok']} boletines" + (f", {counts['duplicado']} ya estaban" if counts["duplicado"] else "")
-           + (f", {counts['vacio']} sin convocatorias" if counts["vacio"] else "")
-           + (f", {counts['no_boletin'] + counts['error']} no eran boletines" if counts["no_boletin"] + counts["error"]
-              else ""))
-    return back("/ajustes#importar", ok=msg)
+    others = counts["no_boletin"] + counts["error"]
+    msg = (f"S'han importat {counts['ok']} butlletins"
+           + (f", {counts['duplicado']} ja hi eren" if counts["duplicado"] else "")
+           + (f", {counts['vacio']} sense convocatòries" if counts["vacio"] else "")
+           + (f", {others} no eren butlletins" if others else ""))
+    return back(settings_url("importar"), ok=msg)
 
 
 @app.post("/admin/reanalizar")
 async def admin_reparse(request: Request):
     require_admin(request)
     n = await asyncio.to_thread(ingest.reparse_all)
-    return back("/ajustes#importar", ok=f"Reanalizados {n} boletines")
+    return back(settings_url("importar"), ok=f"S'han reanalitzat {n} butlletins")
 
 
-# ------------------------------------------------------------------ usuarios
+# ------------------------------------------------------------------ usuaris
 
 @app.get("/usuarios", response_class=HTMLResponse)
 async def users_page(request: Request):
     require_admin(request)
-    rows = db.all("SELECT u.*, (SELECT COUNT(*) FROM user_process WHERE user_id = u.id AND status = 'siguiendo') AS n_follow,"
-                  " (SELECT COUNT(*) FROM filters WHERE user_id = u.id) AS n_filters FROM users u ORDER BY username")
+    rows = db.all("SELECT u.*, (SELECT COUNT(*) FROM user_process WHERE user_id = u.id AND status = 'siguiendo')"
+                  " AS n_follow, (SELECT COUNT(*) FROM filters WHERE user_id = u.id) AS n_filters"
+                  " FROM users u ORDER BY username")
     return page(request, "usuarios.html", "usuarios", rows=rows)
 
 
@@ -594,7 +661,7 @@ async def users_create(request: Request, username: str = Form(""), password: str
         auth.create_user(username, password, bool(is_admin))
     except ValueError as e:
         return back("/usuarios", err=str(e))
-    return back("/usuarios", ok=f"Usuario «{username.strip()}» creado")
+    return back("/usuarios", ok=f"S'ha creat l'usuari «{username.strip()}»")
 
 
 def _admins() -> int:
@@ -608,7 +675,7 @@ async def users_password(request: Request, uid: int, password: str = Form("")):
         auth.set_password(uid, password)
     except ValueError as e:
         return back("/usuarios", err=str(e))
-    return back("/usuarios", ok="Contraseña cambiada; sus sesiones abiertas se han cerrado")
+    return back("/usuarios", ok="S'ha canviat la contrasenya i s'han tancat les seues sessions obertes")
 
 
 @app.post("/usuarios/{uid}/admin")
@@ -618,18 +685,18 @@ async def users_toggle_admin(request: Request, uid: int):
     if not target:
         raise HTTPException(404)
     if target["is_admin"] and _admins() <= 1:
-        return back("/usuarios", err="Tiene que quedar al menos un administrador")
+        return back("/usuarios", err="Ha de quedar almenys un administrador")
     db.run("UPDATE users SET is_admin = 1 - is_admin WHERE id = ?", (uid,))
-    return back("/usuarios", ok="Rol cambiado")
+    return back("/usuarios", ok="S'ha canviat el rol")
 
 
 @app.post("/usuarios/{uid}/borrar")
 async def users_delete(request: Request, uid: int):
     require_admin(request)
     if uid == request.state.user["id"]:
-        return back("/usuarios", err="No puedes borrar tu propio usuario")
+        return back("/usuarios", err="No pots esborrar el teu propi usuari")
     target = db.one("SELECT * FROM users WHERE id = ?", (uid,))
     if target and target["is_admin"] and _admins() <= 1:
-        return back("/usuarios", err="Tiene que quedar al menos un administrador")
+        return back("/usuarios", err="Ha de quedar almenys un administrador")
     db.run("DELETE FROM users WHERE id = ?", (uid,))
-    return back("/usuarios", ok="Usuario borrado con sus filtros y seguimientos")
+    return back("/usuarios", ok="S'ha esborrat l'usuari amb els seus filtres i seguiments")

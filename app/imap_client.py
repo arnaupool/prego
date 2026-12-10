@@ -35,8 +35,8 @@ def test_connection() -> str:
     try:
         typ, data = conn.select(_quote(setting("imap_folder")), readonly=True)
         if typ != "OK":
-            raise RuntimeError(f"No existe la carpeta «{setting('imap_folder')}»")
-        return f"Conexión correcta: {int(data[0])} correos en «{setting('imap_folder')}»"
+            raise RuntimeError(f"No existeix la carpeta «{setting('imap_folder')}»")
+        return f"Connexió correcta: {int(data[0])} correus en «{setting('imap_folder')}»"
     finally:
         _logout(conn)
 
@@ -61,7 +61,7 @@ def fetch_new() -> dict:
     try:
         typ, _ = conn.select(_quote(setting("imap_folder")), readonly=True)
         if typ != "OK":
-            raise RuntimeError(f"No existe la carpeta «{setting('imap_folder')}»")
+            raise RuntimeError(f"No existeix la carpeta «{setting('imap_folder')}»")
         uidvalidity = _uidvalidity(conn)
         last = 0
         if db.get_setting("imap_uidvalidity") == uidvalidity:

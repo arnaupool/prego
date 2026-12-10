@@ -39,8 +39,10 @@ def test_full_flow():
     c = client_for("webadmin", admin=True)
     files = [("files", (p.name, p.read_bytes(), "message/rfc822")) for p in sorted(FIX.glob("*.eml"))]
     r = c.post("/admin/importar", files=files)
-    assert r.status_code == 200 and "Importados" in r.text
-    for url in ("/", "/procesos?estado=todos", "/correos", "/filtros", "/filtros/nuevo", "/ajustes", "/usuarios"):
+    assert r.status_code == 200 and "han importat" in r.text
+    tabs = [f"/ajustes?tab={t}" for t in ("avisos", "compte", "bustia", "eixida", "bot", "general", "importar",
+                                           "registre")]
+    for url in ("/", "/procesos?estado=todos", "/correos", "/filtros", "/filtros/nuevo", "/usuarios", *tabs):
         assert c.get(url).status_code == 200, url
     mail = db.one("SELECT id FROM emails ORDER BY bulletin_date DESC LIMIT 1")
     r = c.get(f"/correos/{mail['id']}")
@@ -48,22 +50,39 @@ def test_full_flow():
     assert "sandbox" in c.get(f"/correos/{mail['id']}/original").headers["content-security-policy"]
     pid = db.one("SELECT id FROM processes WHERE ext_id = '111591'")["id"]
     r = c.post(f"/procesos/{pid}/estado", data={"estado": "siguiendo"}, headers={"hx-request": "true"})
-    assert "Siguiendo" in r.text
+    assert "Seguint" in r.text
     assert "Tècnic/a auditor/a" in c.get("/procesos?estado=siguiendo").text
     assert c.get(f"/procesos/{pid}").status_code == 200
     r = c.post("/filtros/vista-previa", data={"terms": "prevencio riscos"})
     assert "prevenció de riscos" in r.text
     r = c.post("/filtros/guardar", data={"name": "PRL", "terms": "prevencio riscos", "kinds": "emp"})
-    assert r.status_code == 200 and "guardado" in r.text
+    assert r.status_code == 200 and "guardat el filtre" in r.text
     fid = db.one("SELECT id FROM filters WHERE name = 'PRL'")["id"]
     assert c.get(f"/filtros/{fid}").status_code == 200
     r = c.post("/usuarios", data={"username": "otra", "password": "12345678"})
-    assert "creado" in r.text
+    assert "creat" in r.text
     r = c.post("/ajustes/avisos", data={"digest_time": "07:30", "email": "a@b.es", "notify_email": "1"})
-    assert "guardadas" in r.text
+    assert "les preferències" in r.text
+
+
+def test_home_by_day():
+    c = client_for("dies", admin=True)
+    days = [r["d"] for r in db.all("SELECT DISTINCT bulletin_date AS d FROM emails ORDER BY 1")]
+    assert len(days) >= 3
+    r = c.get("/")  # per defecte, l'últim butlletí
+    assert f'value="{days[-1]}"' in r.text and f"?dia={days[-2]}" in r.text
+    r = c.get(f"/?dia={days[0]}")
+    assert f'value="{days[0]}"' in r.text and f"?dia={days[1]}" in r.text
+    r = c.get("/?dia=2026-12-09")  # sense butlletí: es mostra l'anterior
+    assert "no hi ha butlletí" in r.text and 'value="2026-12-08"' in r.text
+    r = c.get(f"/?dia={days[-1]}&ver=seguint")
+    assert r.status_code == 200
+    assert "<option" in c.get("/filtros/nuevo").text
 
 
 def test_non_admin_cannot_admin():
     c = client_for("normal")
     assert c.get("/usuarios").status_code == 403
     assert c.post("/admin/general", data={"public_url": ""}).status_code == 403
+    r = c.get("/ajustes?tab=bustia")  # una pestanya d'administració: torna a Avisos
+    assert r.status_code == 200 and "Hora del resum" in r.text and "Bústia (IMAP)" not in r.text

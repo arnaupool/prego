@@ -1,30 +1,30 @@
 {% extends "base.html" %}
 {% from "_macros.html" import pager %}
-{% block title %}Correos · Pregó{% endblock %}
+{% block title %}Correus · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Correos</h1><span class="muted">Todos los boletines recibidos o importados.</span></div>
+  <div><h1>Correus</h1><span class="muted">Tots els butlletins rebuts o importats.</span></div>
 </div>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th>Boletín</th><th>Convocatorias</th><th>Tuyas</th><th>Origen</th><th>Recibido</th></tr></thead>
+    <thead><tr><th>Butlletí</th><th>Convocatòries</th><th>Teues</th><th>Origen</th><th>Rebut</th></tr></thead>
     <tbody>
     {% for m in rows %}
       <tr>
         <td><a href="/correos/{{ m.id }}">{{ m.subject }}</a>
-          {% if m.status == 'vacio' %}<span class="tag err">sin convocatorias</span>{% endif %}
-          {% if m.unknown_links %}<span class="tag err">{{ m.unknown_links }} sin leer</span>{% endif %}</td>
+          {% if m.status == 'vacio' %}<span class="tag err">sense convocatòries</span>{% endif %}
+          {% if m.unknown_links %}<span class="tag err">{{ m.unknown_links }} sense llegir</span>{% endif %}</td>
         <td>{{ m.n_items }}</td>
         <td>{% if mine.get(m.id) %}<span class="tag siguiendo">{{ mine[m.id] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td>{{ 'Buzón' if m.source == 'imap' else 'Importado' }}</td>
+        <td>{{ 'Bústia' if m.source == 'imap' else 'Importat' }}</td>
         <td class="small muted">{{ m.received_at | fechahora }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="empty">Aún no hay correos.</td></tr>
+      <tr><td colspan="5" class="empty">Encara no hi ha correus.</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
-<p class="muted small">{{ total }} boletines · «Tuyas» = convocatorias que sigues o que son candidatas.</p>
+<p class="muted small">{{ total }} butlletins · «Teues» = convocatòries que segueixes o que són candidates.</p>
 {{ pager(p, pages, '/correos?') }}
 {% endblock %}

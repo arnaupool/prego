@@ -101,7 +101,7 @@ button, .btn {
 }
 button:hover, .btn:hover { border-color: var(--accent); text-decoration: none; }
 .btn.primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-@media (prefers-color-scheme: dark) { .btn.primary, button.primary { color: #0b1f1d; } }
+@media (prefers-color-scheme: dark) { .btn.primary, button.primary, .seg a.on { color: #0b1f1d; } }
 button.danger { color: var(--bad); }
 button.danger:hover { border-color: var(--bad); }
 button.small, .btn.small { padding: .2rem .55rem; font-size: .85rem; }
@@ -170,6 +170,25 @@ details summary { cursor: pointer; font-weight: 600; }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
 .htmx-request { opacity: .6; }
 
+/* Inici: barra de dies */
+.daybar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem 1rem; }
+.daybar .btn.disabled { opacity: .35; pointer-events: none; }
+.daypick { display: flex; flex-direction: column; align-items: center; gap: .3rem; flex: 1; min-width: 0; }
+.daypick .dayname { font-weight: 600; font-size: 1.1rem; text-align: center; }
+.daypick .dayname::first-letter { text-transform: uppercase; }
+.daypick input[type=date] { width: auto; padding: .25rem .5rem; font-size: .9rem; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg a { padding: .3rem .7rem; font-size: .85rem; color: var(--muted); }
+.seg a + a { border-left: 1px solid var(--line); }
+.seg a.on { background: var(--accent); color: #fff; }
+.seg a:hover { text-decoration: none; }
+
+/* Configuració en pestanyes */
+.settings-tabs { align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.settings-tabs a { white-space: nowrap; }
+.tabs-sep { margin-left: .75rem; padding: 0 .4rem 0 .75rem; border-left: 1px solid var(--line); white-space: nowrap; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.card.narrow { max-width: 560px; }
+
 @media (max-width: 860px) {
   .split, .split.rev, .split.even { grid-template-columns: minmax(0, 1fr); }
 }
@@ -178,6 +197,10 @@ details summary { cursor: pointer; font-weight: 600; }
   nav.main { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
   .who { margin-left: auto; }
   .stats { grid-template-columns: 1fr 1fr; }
+  .hide-sm { display: none; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .tabs a { white-space: nowrap; }
+  .tabs-sep { margin-left: .5rem; white-space: nowrap; }
   .item.hl { margin: 0 -1.1rem; }
   .title, .meta { overflow-wrap: anywhere; }
   .item { flex-direction: column; gap: .4rem; }

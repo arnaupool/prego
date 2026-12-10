@@ -121,13 +121,41 @@ def test_digest_and_telegram_bot(monkeypatch):
         db.run("INSERT INTO notifications(user_id, entry_id, reason, created_at) VALUES(?,?,?,?)",
                (uid, e["id"], reason, db.now()))
     sent_tg.clear()
-    assert "enviado" in notify.send_digest(user)
-    assert any("que sigues" in t for _, t, _ in sent_tg)
+    assert "enviat" in notify.send_digest(user)
+    assert any("que segueixes" in t for _, t, _ in sent_tg)
     assert any(b and b[0][0]["callback_data"] == f"s:{e2['process_id']}" for _, _, b in sent_tg)
-    assert sent_mail and "Pregó: 2 novedades" == sent_mail[0][1]
+    assert sent_mail and "Pregó: 2 novetats" == sent_mail[0][1]
     assert notify.pending(uid) == []
     # botón «Seguir» desde Telegram
     background.handle_update({"update_id": 2, "callback_query": {
         "id": "cb1", "data": f"s:{e2['process_id']}", "message": {"chat": {"id": 555}, "message_id": 9}}})
     assert tracking.get_status(uid, e2["process_id"]) == "siguiendo"
     assert api[-1][0] == "answerCallbackQuery"
+
+
+def test_catalog_grows_and_flags_new(monkeypatch):
+    from app import notify
+    alerts = []
+    monkeypatch.setattr(notify, "alert_admins", lambda msg: alerts.append(msg))
+    before = {(r["field"], r["value"]) for r in db.all("SELECT field, value FROM catalog")}
+    assert any(f == "ambito" for f, _ in before) and any(f == "tipo" for f, _ in before)
+    b = parse_eml(raw("2026-12-10"))
+    b.message_id = "<cataleg-nou@test>"
+    b.items[0].tipo = "Procés inventat"
+    monkeypatch.setattr(ingest, "parse_eml", lambda raw: b)
+    assert ingest.ingest(b"x", "imap", notify=True).status == "ok"
+    after = {(r["field"], r["value"]) for r in db.all("SELECT field, value FROM catalog")}
+    assert after - before == {("tipo", "Procés inventat")}
+    assert alerts and "Procés inventat" in alerts[-1]
+    # el valor es queda encara que cap procés el tinga ja
+    db.run("UPDATE processes SET tipo = '' WHERE tipo = 'Procés inventat'")
+    assert db.one("SELECT 1 FROM catalog WHERE value = 'Procés inventat'")
+
+
+def test_bootstrap_short_password(monkeypatch):
+    from app import auth as a
+    monkeypatch.setattr(a, "ADMIN_PASSWORD", "curta")
+    monkeypatch.setattr(a.db, "one", lambda *args, **kw: None)  # com si no hi haguera cap usuari
+    a.bootstrap_admin()  # no ha de petar
+    monkeypatch.undo()
+    assert "8" in db.get_setting("bootstrap_error")

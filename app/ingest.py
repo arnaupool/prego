@@ -31,8 +31,8 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
     try:
         b = parse_eml(raw)
     except Exception as e:  # noqa: BLE001 - un correo raro no debe tumbar la app
-        log.exception("No se pudo leer el correo")
-        db.event("error", f"No se pudo leer un correo ({source}): {e}")
+        log.exception("No s'ha pogut llegir el correu")
+        db.event("error", f"No s'ha pogut llegir un correu ({source}): {e}")
         return Result(None, "error")
     mid = _message_id(b, raw)
     if db.one("SELECT id FROM emails WHERE message_id = ?", (mid,)):
@@ -54,25 +54,48 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
              b.sent_at.isoformat() if b.sent_at else None, db.now(), source, raw_file,
              len(b.items), b.unknown_links, status))
         email_id = cur.lastrowid
-        _store_items(c, email_id, b)
+        new_values = _store_items(c, email_id, b)
         n_notif = _queue_notifications(c, email_id, late) if notify else 0
 
+    from . import notify as notify_mod  # import tardà: evita el cicle
     if status == "vacio":
-        msg = (f"El boletín «{b.subject}» no tiene ninguna convocatoria reconocible. "
-               "Puede que la GVA haya cambiado la plantilla.")
+        msg = (f"El butlletí «{b.subject}» no té cap convocatòria reconeixible. "
+               "Pot ser que la GVA haja canviat la plantilla.")
         db.event("error", msg)
-        from . import notify as notify_mod  # import tardío: evita el ciclo
         notify_mod.alert_admins(msg)
     else:
-        db.event("info", f"{b.subject}: {len(b.items)} convocatorias ({source})"
-                 + (f", {n_notif} avisos en cola" if n_notif else ""))
+        origin = "bústia" if source == "imap" else "importat"
+        db.event("info", f"{b.subject}: {len(b.items)} convocatòries ({origin})"
+                 + (f", {n_notif} avisos en cua" if n_notif else ""))
+    if new_values and notify:
+        names = {"ambito": "àmbit", "tipo": "tipus de procés", "provincia": "província"}
+        msg = "Valors nous al butlletí del {}: {}. Potser vols revisar els filtres.".format(
+            b.bulletin_date.strftime("%d/%m/%Y") if b.bulletin_date else "?",
+            "; ".join(f"{names[f]} «{v}»" for f, v in new_values))
+        db.event("aviso", msg)
+        notify_mod.alert_admins(msg)
     return Result(email_id, status, len(b.items), b.subject, n_notif)
 
 
-def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> None:
+def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tuple[str, str]]:
+    """Guarda les convocatòries. Torna els valors d'àmbit/tipus/província que no s'havien vist mai
+    (només quan ja n'hi havia d'altres d'eixe camp: la primera importació no compta com a «nou»)."""
     bdate = b.bulletin_date.isoformat() if b.bulletin_date else None
     touched: dict[int, Item] = {}
+    new_values: list[tuple[str, str]] = []
+    known_fields = {r["field"] for r in c.execute("SELECT DISTINCT field FROM catalog").fetchall()}
     for it in b.items:
+        for field in db.CATALOG_FIELDS:
+            value = getattr(it, field)
+            if not value:
+                continue
+            seen = c.execute("SELECT first_seen FROM catalog WHERE field = ? AND value = ?", (field, value)).fetchone()
+            if seen is None:
+                c.execute("INSERT INTO catalog(field, value, first_seen) VALUES(?,?,?)", (field, value, bdate))
+                if field in known_fields and (field, value) not in new_values:
+                    new_values.append((field, value))
+            elif bdate and (seen["first_seen"] is None or bdate < seen["first_seen"]):
+                c.execute("UPDATE catalog SET first_seen = ? WHERE field = ? AND value = ?", (bdate, field, value))
         row = c.execute("SELECT id FROM processes WHERE kind = ? AND ext_id = ?", (it.kind, it.ext_id)).fetchone()
         if row:
             pid = row["id"]
@@ -88,6 +111,7 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> None:
         touched[pid] = it
     for pid, it in touched.items():
         _refresh_process(c, pid, it, bdate)
+    return new_values
 
 
 def _refresh_process(c: sqlite3.Connection, pid: int, it: Item, bdate: str | None) -> None:
@@ -165,5 +189,5 @@ def reparse_all() -> int:
                       (len(b.items), b.unknown_links, "ok" if b.items else "vacio", r["id"]))
     with db.tx() as c:
         c.execute("DELETE FROM processes WHERE id NOT IN (SELECT DISTINCT process_id FROM entries)")
-    db.event("info", f"Reanalizados {len(rows)} boletines")
+    db.event("info", f"S'han reanalitzat {len(rows)} butlletins")
     return len(rows)

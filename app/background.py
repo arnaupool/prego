@@ -30,7 +30,7 @@ async def check_mail() -> dict | None:
             log.info("Buzón: %s", summary)
         return summary
     except Exception as e:  # noqa: BLE001
-        msg = f"No se pudo leer el buzón: {e}"
+        msg = f"No s'ha pogut llegir la bústia: {e}"
         log.warning(msg)
         if db.get_setting("imap_last_error") != str(e):  # no repetir el mismo error cada media hora
             db.event("error", msg)
@@ -88,7 +88,7 @@ async def telegram_loop() -> None:
                 if token != token_in_use:
                     me = (await client.get(f"{base}/getMe")).json()
                     if not me.get("ok"):
-                        raise RuntimeError(me.get("description", "token no válido"))
+                        raise RuntimeError(me.get("description", "token no vàlid"))
                     db.set_setting("telegram_bot_username", me["result"].get("username", ""))
                     await client.post(f"{base}/deleteWebhook")
                     token_in_use, offset = token, 0
@@ -128,16 +128,16 @@ def handle_update(upd: dict) -> None:
                 db.run("UPDATE users SET tg_chat_id = NULL, notify_telegram = 0 WHERE tg_chat_id = ?", (chat_id,))
                 db.run("UPDATE users SET tg_chat_id = ?, tg_name = ?, tg_link_code = NULL, notify_telegram = 1"
                        " WHERE id = ?", (chat_id, name, user["id"]))
-                notify.send_telegram(chat_id, f"✅ Vinculado con el usuario <b>{html.escape(user['username'])}</b> "
-                                              "de Pregó. Aquí recibirás tus resúmenes.")
+                notify.send_telegram(chat_id, f"✅ Vinculat amb l'usuari <b>{html.escape(user['username'])}</b> "
+                                              "de Pregó. Ací rebràs els teus resums.")
                 return
         user = db.one("SELECT * FROM users WHERE tg_chat_id = ?", (chat_id,))
         if user:
-            notify.send_telegram(chat_id, "Aquí te llegan los resúmenes de Pregó. Los filtros y procesos se "
-                                          "gestionan en la web.")
+            notify.send_telegram(chat_id, "Ací t'arriben els resums de Pregó. Els filtres i els processos es "
+                                          "gestionen en la web.")
         else:
-            notify.send_telegram(chat_id, "Este chat no está vinculado. Entra en Pregó → Ajustes → Telegram "
-                                          "y pulsa «Vincular».")
+            notify.send_telegram(chat_id, "Este xat no està vinculat. Entra en Pregó → Configuració → Avisos "
+                                          "i prem «Vincular».")
         return
     cb = upd.get("callback_query")
     if not cb:
@@ -145,7 +145,7 @@ def handle_update(upd: dict) -> None:
     chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else ""
     user = db.one("SELECT * FROM users WHERE tg_chat_id = ?", (chat_id,))
     data = cb.get("data") or ""
-    answer = "No reconozco este chat"
+    answer = "No reconec este xat"
     if user and ":" in data:
         action, _, pid = data.partition(":")
         proc = db.one("SELECT * FROM processes WHERE id = ?", (int(pid),)) if pid.isdigit() else None
@@ -153,8 +153,8 @@ def handle_update(upd: dict) -> None:
             status = {"s": "siguiendo", "i": "ignorado", "u": None}.get(action, "x")
             if status != "x":
                 tracking.set_status(user["id"], proc["id"], status)
-                answer = {"siguiendo": "⭐ Lo sigues", "ignorado": "🙈 Ignorado", None: "Marca quitada"}[status]
-                buttons = ([[{"text": "↩️ Deshacer", "callback_data": f"u:{proc['id']}"}]] if status
+                answer = {"siguiendo": "📌 El segueixes", "ignorado": "🙈 Ignorat", None: "S'ha llevat la marca"}[status]
+                buttons = ([[{"text": "↩️ Desfer", "callback_data": f"u:{proc['id']}"}]] if status
                            else notify.candidate_buttons(proc["id"]))
                 try:
                     notify.telegram_api("editMessageReplyMarkup", {

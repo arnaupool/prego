@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ proc.title }} · Pregó{% endblock %}
 {% block content %}
-<p class="small"><a href="/procesos">← Procesos</a></p>
+<p class="small"><a href="/procesos">← Processos</a></p>
 <div class="pagehead">
   <div style="flex:1;min-width:0">
     <h1>{{ proc.title }}</h1>
@@ -12,33 +12,33 @@
 
 <div class="split rev">
   <section class="card">
-    <h2>Datos</h2>
+    <h2>Dades</h2>
     <dl class="kv">
-      <dt>Tipo</dt><dd>{{ 'Empleo público' if proc.kind == 'emp' else 'Procedimiento / trámite' }}</dd>
+      <dt>Tipus</dt><dd>{{ 'Ocupació pública' if proc.kind == 'emp' else 'Procediment / tràmit' }}</dd>
       <dt>Identificador</dt><dd>{{ 'id_emp' if proc.kind == 'emp' else 'id_proc' }} {{ proc.ext_id }}</dd>
-      {% if proc.ambito %}<dt>Ámbito</dt><dd>{{ proc.ambito }}</dd>{% endif %}
-      {% if proc.tipo %}<dt>Proceso</dt><dd>{{ proc.tipo }}</dd>{% endif %}
-      {% if proc.provincia %}<dt>Provincia</dt><dd>{{ proc.provincia }}</dd>{% endif %}
-      <dt>Órgano</dt><dd>{{ proc.organo or '—' }}</dd>
-      <dt>Visto</dt><dd>{{ proc.first_date | fecha }}{% if proc.last_date != proc.first_date %} – {{ proc.last_date | fecha }}{% endif %}</dd>
-      {% if up %}<dt>Tu marca</dt><dd>{{ labels[up.status] }} desde {{ up.since | fechahora }}{% if via %} (filtro «{{ via.name }}»){% endif %}</dd>{% endif %}
-      {% if matches %}<dt>Tus filtros</dt><dd>{% for m in matches %}<span class="tag filtro">🏷 {{ m }}</span> {% endfor %}</dd>{% endif %}
+      {% if proc.ambito %}<dt>Àmbit</dt><dd>{{ proc.ambito }}</dd>{% endif %}
+      {% if proc.tipo %}<dt>Procés</dt><dd>{{ proc.tipo }}</dd>{% endif %}
+      {% if proc.provincia %}<dt>Província</dt><dd>{{ proc.provincia }}</dd>{% endif %}
+      <dt>Òrgan</dt><dd>{{ proc.organo or '—' }}</dd>
+      <dt>Vist</dt><dd>{{ proc.first_date | fecha }}{% if proc.last_date != proc.first_date %} – {{ proc.last_date | fecha }}{% endif %}</dd>
+      {% if up %}<dt>La teua marca</dt><dd>{{ labels[up.status] }} des del {{ up.since | fechahora }}{% if via %} (filtre «{{ via.name }}»){% endif %}</dd>{% endif %}
+      {% if matches %}<dt>Els teus filtres</dt><dd>{% for m in matches %}<span class="tag filtro">🏷 {{ m }}</span> {% endfor %}</dd>{% endif %}
     </dl>
-    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">Abrir en la sede ↗</a></div>
+    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">Obrir en la seu ↗</a></div>
   </section>
   <section class="card">
-    <h2>Fases publicadas ({{ entries | length }})</h2>
+    <h2>Fases publicades ({{ entries | length }})</h2>
     <ul class="timeline">
       {% for e in entries %}
         <li>
-          <div class="when">{{ e.bulletin_date | fecha }}{% if e.etapa %} · etapa {{ e.etapa }}{% endif %}</div>
-          <div><b>{{ e.fase or 'Novedad' }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}</div>
+          <div class="when"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a>{% if e.etapa %} · etapa {{ e.etapa }}{% endif %}</div>
+          <div><b>{{ e.fase or 'Novetat' }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}</div>
           {% if e.title != proc.title %}<div class="small muted">{{ e.title }}</div>{% endif %}
-          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">Sede ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
+          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">Seu ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
         </li>
       {% endfor %}
     </ul>
-    <p class="muted small">Solo aparecen las fases de los boletines que tiene Pregó. Para las anteriores, mira la ficha de la sede o importa los boletines antiguos.</p>
+    <p class="muted small">Només apareixen les fases dels butlletins que té Pregó. Per a les anteriors, mira la fitxa de la seu o importa els butlletins antics.</p>
   </section>
 </div>
 {% endblock %}

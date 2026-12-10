@@ -1,22 +1,22 @@
-{# Botonera de marca de un proceso. Variables: pid, status, compact #}
+{# Botonera de marca d'un procés. Variables: pid, status, compact #}
 <div class="status" id="st-{{ pid }}">
   {% if status == 'siguiendo' %}
-    <span class="tag siguiendo">⭐ Siguiendo</span>
+    <span class="tag siguiendo">📌 Seguint</span>
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small" title="Dejar de seguir">Dejar</button>
+      <button class="small" title="Deixar de seguir">Deixar</button>
     </form>
   {% elif status == 'ignorado' %}
-    <span class="tag ignorado">🙈 Ignorado</span>
+    <span class="tag ignorado">🙈 Ignorat</span>
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small">Deshacer</button>
+      <button class="small">Desfer</button>
     </form>
   {% else %}
-    {% if status == 'candidato' and not compact %}<span class="tag candidato">🔎 Candidato</span>{% endif %}
+    {% if status == 'candidato' and not compact %}<span class="tag candidato">🔎 Candidat</span>{% endif %}
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="siguiendo"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small primary">⭐ Seguir</button>
+      <button class="small primary">📌 Seguir</button>
     </form>
     {% if status == 'candidato' or not compact %}
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">

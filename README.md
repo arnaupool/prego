@@ -10,12 +10,14 @@ Analiza los boletines con reglas fijas, sin IA: la plantilla del boletín marca 
 
 Es multiusuario: todos ven los mismos correos y procesos, y cada uno tiene sus propios filtros, seguimientos y avisos.
 
+La interfaz y los avisos están en valenciano. La página de inicio muestra el boletín de cada día y se puede ir de un día a otro con las flechas.
+
 ## Instalación en Unraid
 
 1. **Docker → Add Container** y, en *Template*, pega la URL de la plantilla:
    `https://raw.githubusercontent.com/arnaupool/prego/main/unraid/prego.xml`
    También puedes rellenarlo a mano: imagen `ghcr.io/arnaupool/prego:latest`, puerto `8080`, volumen `/data`.
-2. Pon una **contraseña de administrador** (`ADMIN_PASSWORD`). Solo se usa en el primer arranque; después se cambia desde la web.
+2. Pon una **contraseña de administrador** (`ADMIN_PASSWORD`). Mínimo 8 caracteres; si es más corta, la pantalla de entrada lo indica. Solo se usa en el primer arranque; después se cambia desde la web.
 3. Arranca el contenedor y entra en `http://IP-del-unraid:8080`.
 
 Con Docker Compose:
@@ -49,23 +51,23 @@ Pregó solo **lee** el buzón: no marca nada como leído ni borra correos. Si el
 
 Vale cualquier otro buzón con IMAP (por ejemplo, uno de tu dominio).
 
-### 2. Ajustes de administrador
+### 2. Configuración de administrador
 
-En **Ajustes → Administración**:
+En **Configuració**, las pestañas de *Administració*:
 
-- **Buzón (IMAP):** servidor `imap.gmail.com`, puerto `993`, la dirección y la contraseña de aplicación. Pulsa *Probar conexión* y después *Comprobar ahora*.
-- **Correo saliente (SMTP):** `smtp.gmail.com`, puerto `465`. Si dejas el usuario y la contraseña vacíos, usa los del buzón.
+- **Bústia (IMAP):** servidor `imap.gmail.com`, puerto `993`, la dirección y la contraseña de aplicación. Pulsa *Provar la connexió* y después *Comprovar ara*.
+- **Correu d'eixida (SMTP):** `smtp.gmail.com`, puerto `465`. Si dejas el usuario y la contraseña vacíos, usa los del buzón.
 - **Bot de Telegram:** crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) y pega aquí su token. El bot consulta a Telegram por su cuenta (long polling), así que no hace falta exponer Pregó a Internet.
-- **URL de Pregó:** la dirección con la que entras (por ejemplo `http://192.168.1.10:8080`). Se usa en los enlaces de los avisos.
-- **Importar boletines:** sube .eml antiguos para tener histórico desde el primer día (en Gmail: ⋮ → *Descargar mensaje*). Los importados no generan avisos.
+- **General → URL de Pregó:** la dirección con la que entras (por ejemplo `http://192.168.1.10:8080`). Se usa en los enlaces de los avisos.
+- **Importar:** sube .eml antiguos para tener histórico desde el primer día (en Gmail: ⋮ → *Descargar mensaje*). Los importados no generan avisos.
 
-Los usuarios se crean en **Usuarios**. No hay registro abierto.
+Los usuarios se crean en **Usuaris**. No hay registro abierto.
 
 ### 3. Cada usuario
 
-- **Ajustes → Telegram → Vincular:** abre el enlace al bot y pulsa *Iniciar*.
-- **Ajustes → Mis avisos:** elige los canales (Telegram y/o correo) y la hora del resumen.
-- **Filtros:** crea uno o varios. Mientras escribes, la vista previa muestra lo que habría encajado en el histórico.
+- **Configuració → Avisos → Telegram → Vincular:** abre el enlace al bot y pulsa *Iniciar*.
+- **Configuració → Avisos:** elige los canales (Telegram y/o correo) y la hora del resumen.
+- **Filtres:** crea uno o varios. Mientras escribes, la vista previa muestra lo que habría encajado en el histórico.
 
 ## Cómo funcionan los filtros
 
@@ -76,10 +78,10 @@ Los criterios que rellenes tienen que cumplirse todos. No distinguen mayúsculas
 | Palabras | Una línea por opción. Encaja si alguna línea tiene **todas** sus palabras en el título o en el órgano. |
 | Excluir | Igual; si alguna línea encaja, el filtro no coincide. |
 | Qué | Empleo público y/o procedimientos y trámites. |
-| Ámbito, tipo, provincia | Valores tal como salen en el boletín (se eligen de una lista). |
+| Ámbito, tipo, provincia | Valores tal como salen en el boletín (se eligen de una lista que crece sola; los aparecidos en los últimos 30 días van marcados como «nou» y los administradores reciben un aviso cuando sale uno nunca visto). |
 | Órgano / fase contiene | Una línea por opción, por ejemplo `Oliva` u `obertura de termini`. |
 
-Un proceso que encaja te llega como candidato **una sola vez**. Sus fases siguientes solo te llegan si pulsas **Seguir**, en Telegram o en la web.
+Un proceso que encaja te llega como candidato **una sola vez**. Sus fases siguientes solo te llegan si pulsas **📌 Seguir**, en Telegram o en la web.
 
 ## Datos
 

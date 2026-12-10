@@ -44,16 +44,16 @@ def _secret() -> str:
 def create_user(username: str, password: str, is_admin: bool = False) -> int:
     username = username.strip()
     if not username or len(password) < MIN_PASSWORD:
-        raise ValueError(f"Hace falta un nombre y una contraseña de al menos {MIN_PASSWORD} caracteres")
+        raise ValueError(f"Cal un nom i una contrasenya d'almenys {MIN_PASSWORD} caràcters")
     if db.one("SELECT id FROM users WHERE username = ?", (username,)):
-        raise ValueError("Ya existe un usuario con ese nombre")
+        raise ValueError("Ja hi ha un usuari amb eixe nom")
     return db.run("INSERT INTO users(username, password_hash, is_admin, created_at, session_salt) VALUES(?,?,?,?,?)",
                   (username, hash_password(password), int(is_admin), db.now(), secrets.token_hex(8)))
 
 
 def set_password(user_id: int, password: str) -> None:
     if len(password) < MIN_PASSWORD:
-        raise ValueError(f"La contraseña debe tener al menos {MIN_PASSWORD} caracteres")
+        raise ValueError(f"La contrasenya ha de tindre almenys {MIN_PASSWORD} caràcters")
     # Nueva sal de sesión: cierra las sesiones abiertas con la contraseña anterior
     db.run("UPDATE users SET password_hash = ?, session_salt = ? WHERE id = ?",
            (hash_password(password), secrets.token_hex(8), user_id))
@@ -62,13 +62,25 @@ def set_password(user_id: int, password: str) -> None:
 def bootstrap_admin() -> None:
     """Primer arranque: crea el administrador con ADMIN_USER / ADMIN_PASSWORD."""
     if db.one("SELECT id FROM users LIMIT 1"):
+        db.set_setting("bootstrap_error", "")
         return
     if not ADMIN_PASSWORD:
-        log.warning("No hay usuarios y ADMIN_PASSWORD está vacía: define ADMIN_PASSWORD para crear el admin")
-        db.event("aviso", "No hay usuarios: define la variable ADMIN_PASSWORD y reinicia el contenedor")
-        return
-    create_user(ADMIN_USER, ADMIN_PASSWORD, is_admin=True)
-    db.event("info", f"Creado el administrador «{ADMIN_USER}»")
+        problem = "No hi ha cap usuari: defineix la variable ADMIN_PASSWORD i reinicia el contenidor."
+    elif len(ADMIN_PASSWORD) < MIN_PASSWORD:
+        problem = (f"ADMIN_PASSWORD ha de tindre almenys {MIN_PASSWORD} caràcters: canvia-la i reinicia "
+                   "el contenidor.")
+    else:
+        try:
+            create_user(ADMIN_USER, ADMIN_PASSWORD, is_admin=True)
+            db.event("info", f"S'ha creat l'administrador «{ADMIN_USER}»")
+            db.set_setting("bootstrap_error", "")
+            return
+        except ValueError as e:
+            problem = str(e)
+    # La app arranca igualment i mostra el problema en la pantalla d'entrada
+    log.warning(problem)
+    db.event("aviso", problem)
+    db.set_setting("bootstrap_error", problem)
 
 
 def authenticate(username: str, password: str):
