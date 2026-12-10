@@ -73,7 +73,7 @@ Los usuarios se crean en **Usuaris**. No hay registro abierto.
 
 ### 3. Cada usuario
 
-- **Configuració → Avisos → Telegram → Vincular:** abre el enlace al bot y pulsa *Iniciar*.
+- **Configuració → Avisos → Connectar el meu Telegram:** se abre el bot; pulsa *Iniciar* y la página se actualiza sola. El administrador conecta el bot una vez para todos; cada usuario conecta su propio chat.
 - **Configuració → Avisos:** elige los canales (Telegram y/o correo) y la hora del resumen.
 - **Filtres:** crea uno o varios. Mientras escribes, la vista previa muestra lo que habría encajado en el histórico.
 

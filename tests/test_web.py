@@ -92,3 +92,31 @@ def test_non_admin_cannot_admin():
     assert c.post("/admin/general", data={"public_url": ""}).status_code == 403
     r = c.get("/ajustes?tab=bustia")  # una pestanya d'administració: torna a Avisos
     assert r.status_code == 200 and "Hora del resum" in r.text and "Bústia (IMAP)" not in r.text
+
+
+def test_telegram_connect_flow():
+    c = client_for("tgweb")
+    uid = db.one("SELECT id FROM users WHERE username = 'tgweb'")["id"]
+    db.set_setting("telegram_bot_username", "")
+    r = c.get("/")
+    assert "No rebràs cap avís" in r.text
+    assert "primer un administrador ha de connectar el bot" in c.get("/ajustes?tab=avisos").text
+    db.set_setting("telegram_bot_username", "prego_test_bot")
+    try:
+        r = c.get("/ajustes?tab=avisos")
+        code = db.one("SELECT tg_link_code FROM users WHERE id = ?", (uid,))["tg_link_code"]
+        assert code and f"https://t.me/prego_test_bot?start={code}" in r.text and "Connectar el meu Telegram" in r.text
+        assert c.get("/ajustes?tab=avisos").text.count(code) == 1          # el codi no canvia en cada visita
+        assert c.get("/ajustes/telegram/estat").status_code == 204          # encara esperant
+        db.run("UPDATE users SET tg_chat_id = '77', tg_name = 'Tg', tg_link_code = NULL, notify_telegram = 1"
+               " WHERE id = ?", (uid,))                                    # el bot rep /start
+        r = c.get("/ajustes/telegram/estat")
+        assert r.status_code == 200 and r.headers.get("HX-Refresh") == "true"
+        assert "✅ Connectat amb" in c.get("/ajustes?tab=avisos").text
+        assert "No rebràs cap avís" not in c.get("/").text
+        c.post("/ajustes/telegram/desvincular")
+        assert db.one("SELECT tg_chat_id FROM users WHERE id = ?", (uid,))["tg_chat_id"] is None
+        admin = client_for("tgadmin", admin=True)
+        assert "el xat connectat" in admin.get("/ajustes?tab=bot").text
+    finally:
+        db.set_setting("telegram_bot_username", "")

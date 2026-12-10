@@ -5,6 +5,9 @@
   <div class="notice">La bústia encara no està configurada: {% if user.is_admin %}ves a <a href="/ajustes?tab=bustia">Configuració → Bústia</a>{% else %}avisa un administrador{% endif %}.
     Mentrestant pots importar butlletins .eml{% if user.is_admin %} en <a href="/ajustes?tab=importar">Configuració → Importar</a>{% endif %}.</div>
 {% endif %}
+{% if no_channel %}
+  <div class="notice">No rebràs cap avís: <a href="/ajustes?tab=avisos#telegram">connecta el teu Telegram</a> o <a href="/ajustes?tab=avisos">posa el teu correu</a>.</div>
+{% endif %}
 {% if not has_filters %}
   <div class="notice">No tens cap filtre: així no et pot arribar cap candidat. <a href="/filtros/nuevo">Crea el primer</a>.</div>
 {% endif %}

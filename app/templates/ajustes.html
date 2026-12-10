@@ -19,7 +19,7 @@
     <form method="post" action="/ajustes/avisos">
       <label for="dt">Hora del resum</label>
       <input id="dt" type="time" name="digest_time" value="{{ user.digest_time }}" required>
-      <label class="check"><input type="checkbox" name="notify_telegram" value="1" {{ 'checked' if user.notify_telegram }} {{ 'disabled' if not user.tg_chat_id }}> Per Telegram {% if not user.tg_chat_id %}<span class="muted small">(vincula el teu xat)</span>{% endif %}</label>
+      <label class="check"><input type="checkbox" name="notify_telegram" value="1" {{ 'checked' if user.notify_telegram }} {{ 'disabled' if not user.tg_chat_id }}> Per Telegram {% if not user.tg_chat_id %}<span class="muted small">(primer <a href="#telegram">connecta el teu Telegram</a>)</span>{% endif %}</label>
       <label class="check"><input type="checkbox" name="notify_email" value="1" {{ 'checked' if user.notify_email }}> Per correu</label>
       <label for="em">El meu correu</label>
       <input id="em" type="email" name="email" value="{{ user.email }}" placeholder="tu@correu.com">
@@ -35,18 +35,25 @@
   <section class="card" id="telegram">
     <h2>Telegram</h2>
     {% if user.tg_chat_id %}
-      <p>Vinculat amb <b>{{ user.tg_name or user.tg_chat_id }}</b>.</p>
-      <form method="post" action="/ajustes/telegram/desvincular"><button class="danger">Desvincular</button></form>
+      <p>✅ Connectat amb <b>{{ user.tg_name or user.tg_chat_id }}</b>. Els resums t'arriben a este xat i hi pots prémer «📌 Seguir».</p>
+      <form method="post" action="/ajustes/telegram/desvincular" onsubmit="return confirm('Vols desconnectar el teu Telegram? Deixaràs de rebre-hi avisos.')"><button class="danger">Desconnectar</button></form>
     {% elif not bot %}
-      <p class="muted">Abans, un administrador ha de configurar el bot de Telegram.</p>
-    {% elif user.tg_link_code %}
-      <p>Obri este enllaç en el mòbil o en Telegram i prem <b>Iniciar</b>:</p>
-      <p><a class="btn primary" href="https://t.me/{{ bot }}?start={{ user.tg_link_code }}" target="_blank" rel="noopener">Obrir @{{ bot }}</a></p>
-      <p class="small muted">Quan ho hages fet, torna a carregar esta pàgina.</p>
+      <p class="muted">Encara no es pot: primer un administrador ha de connectar el bot de Pregó (Configuració → Bot de Telegram). Es fa una sola vegada per a tothom.</p>
     {% else %}
-      <p>Vincula el teu xat per a rebre els resums i poder prémer «Seguir» des de Telegram.</p>
-      <form method="post" action="/ajustes/telegram/vincular"><button class="primary">Vincular</button></form>
+      <p>Connecta el teu xat per a rebre els resums i poder prémer «📌 Seguir» des de Telegram.</p>
+      <p><a class="btn primary" id="tg-connect" href="https://t.me/{{ bot }}?start={{ link_code }}" target="_blank" rel="noopener">Connectar el meu Telegram</a></p>
+      <p class="small muted" id="tg-help">S'obri @{{ bot }}: prem <b>Iniciar</b> i ja està.</p>
+      <p class="small" id="tg-wait" hidden>⏳ Esperant que premes <b>Iniciar</b> a Telegram… Esta pàgina s'actualitzarà sola.</p>
+      <div hx-get="/ajustes/telegram/estat" hx-trigger="every 3s" hx-swap="none"></div>
+      <script>
+        document.getElementById('tg-connect').addEventListener('click', function () {
+          document.getElementById('tg-wait').hidden = false;
+          document.getElementById('tg-help').hidden = true;
+        });
+      </script>
+      <form method="post" action="/ajustes/telegram/vincular" class="small"><button class="small link">No funciona? Genera un enllaç nou</button></form>
     {% endif %}
+    <p class="small muted">L'administrador connecta el bot una sola vegada per a tothom; cada persona connecta el seu propi xat.</p>
   </section>
 </div>
 
@@ -109,7 +116,8 @@
 <section class="card narrow">
   <h2>Bot de Telegram</h2>
   {% if bot %}
-    <p>Connectat: <b>@{{ bot }}</b>. Cada usuari vincula el seu xat des de Configuració → Avisos.</p>
+    <p>Connectat: <b>@{{ bot }}</b>.</p>
+    <p>{{ tg_linked }} de {{ n_users }} {{ 'usuari té' if n_users == 1 else 'usuaris tenen' }} el xat connectat. Cada persona connecta el seu des de <a href="/ajustes?tab=avisos#telegram">Configuració → Avisos</a>{% if not user.tg_chat_id %} (tu encara no ho has fet){% endif %}.</p>
     {% if telegram_error %}<p class="small level-error">Últim error: {{ telegram_error }}</p>{% endif %}
     <form method="post" action="/admin/telegram/quitar"><button class="danger">Desconnectar el bot</button></form>
   {% else %}

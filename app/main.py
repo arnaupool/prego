@@ -248,7 +248,9 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
         "SELECT e.*, p.title AS ptitle, p.organo, p.id AS pid FROM entries e JOIN processes p ON p.id = e.process_id"
         " JOIN user_process up ON up.process_id = p.id AND up.user_id = ? AND up.status = 'siguiendo'"
         " ORDER BY e.bulletin_date DESC, e.position LIMIT 15", (uid,))
-    return page(request, "inicio.html", "inicio", followed=followed, current=current, prev_day=prev_day, next_day=next_day,
+    user = request.state.user
+    no_channel = not ((user["notify_telegram"] and user["tg_chat_id"]) or (user["notify_email"] and user["email"]))
+    return page(request, "inicio.html", "inicio", followed=followed, current=current, no_channel=no_channel, prev_day=prev_day, next_day=next_day,
                 first_day=days[0] if days else None, last_day=days[-1] if days else None, note=note,
                 items=items, total=total, ver=ver if ver in VIEWS else "tots", views=VIEWS, sections=sections,
                 counts=counts, pending=pend, has_filters=bool(rules), imap_ok=imap_client.configured())
@@ -469,7 +471,14 @@ async def settings_page(request: Request, tab: str = "avisos"):
         tab = "avisos"
     ctx = {"tab": tab, "user_tabs": USER_TABS, "admin_tabs": ADMIN_TABS if user["is_admin"] else {},
            "bot": db.get_setting("telegram_bot_username"), "smtp_ok": notify.smtp_configured()}
-    if tab == "bustia":
+    if tab == "avisos" and ctx["bot"] and not user["tg_chat_id"]:
+        # L'enllaç per a connectar Telegram ja està preparat: un sol clic
+        code = user["tg_link_code"]
+        if not code:
+            code = secrets.token_urlsafe(12)
+            db.run("UPDATE users SET tg_link_code = ? WHERE id = ?", (code, user["id"]))
+        ctx["link_code"] = code
+    elif tab == "bustia":
         keys = ("imap_host", "imap_port", "imap_user", "imap_folder", "poll_minutes")
         ctx["imap"] = {k: imap_client.setting(k) for k in keys}
         ctx["imap"]["has_password"] = bool(db.get_setting("imap_password"))
@@ -481,6 +490,8 @@ async def settings_page(request: Request, tab: str = "avisos"):
         ctx["smtp"]["has_password"] = bool(db.get_setting("smtp_password"))
     elif tab == "bot":
         ctx["telegram_error"] = db.get_setting("telegram_error")
+        ctx["tg_linked"] = db.one("SELECT COUNT(*) AS n FROM users WHERE tg_chat_id IS NOT NULL")["n"]
+        ctx["n_users"] = db.one("SELECT COUNT(*) AS n FROM users")["n"]
     elif tab == "general":
         ctx["public_url"] = db.get_setting("public_url")
     elif tab == "importar":
@@ -525,17 +536,26 @@ async def settings_password(request: Request, current: str = Form(""), new: str 
 
 @app.post("/ajustes/telegram/vincular")
 async def telegram_link(request: Request):
+    """Genera un enllaç nou (per si l'anterior s'ha compartit o no funciona)."""
     if not db.get_setting("telegram_bot_username"):
         return back(settings_url("avisos"), err="El bot de Telegram encara no està configurat (ho fa un administrador)")
     db.run("UPDATE users SET tg_link_code = ? WHERE id = ?", (secrets.token_urlsafe(12), request.state.user["id"]))
-    return back(settings_url("avisos") + "#telegram")
+    return back(settings_url("avisos") + "#telegram", ok="S'ha generat un enllaç nou")
+
+
+@app.get("/ajustes/telegram/estat")
+async def telegram_status(request: Request):
+    """La pàgina d'Avisos ho pregunta cada pocs segons mentre esperes: quan ja estàs connectat, es recarrega."""
+    if request.state.user["tg_chat_id"]:
+        return Response("", headers={"HX-Refresh": "true"})
+    return Response(status_code=204)
 
 
 @app.post("/ajustes/telegram/desvincular")
 async def telegram_unlink(request: Request):
     db.run("UPDATE users SET tg_chat_id = NULL, tg_name = NULL, tg_link_code = NULL, notify_telegram = 0 WHERE id = ?",
            (request.state.user["id"],))
-    return back(settings_url("avisos"), ok="S'ha desvinculat Telegram")
+    return back(settings_url("avisos"), ok="S'ha desconnectat Telegram")
 
 
 @app.post("/ajustes/prueba")
@@ -623,7 +643,8 @@ async def admin_telegram(request: Request, telegram_token: str = Form("")):
         return back(settings_url("bot"), err=f"Token no vàlid: {e}")
     db.set_setting("telegram_token", token)
     db.set_setting("telegram_bot_username", me.get("username", ""))
-    return back(settings_url("bot"), ok=f"S'ha configurat el bot @{me.get('username')}")
+    return back(settings_url("bot"), ok=f"S'ha connectat el bot @{me.get('username')}. Ara cada persona ha de "
+                                       "connectar el seu xat en Configuració → Avisos")
 
 
 @app.post("/admin/telegram/quitar")

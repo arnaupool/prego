@@ -128,7 +128,7 @@ def handle_update(upd: dict) -> None:
                 db.run("UPDATE users SET tg_chat_id = NULL, notify_telegram = 0 WHERE tg_chat_id = ?", (chat_id,))
                 db.run("UPDATE users SET tg_chat_id = ?, tg_name = ?, tg_link_code = NULL, notify_telegram = 1"
                        " WHERE id = ?", (chat_id, name, user["id"]))
-                notify.send_telegram(chat_id, f"✅ Vinculat amb l'usuari <b>{html.escape(user['username'])}</b> "
+                notify.send_telegram(chat_id, f"✅ Connectat amb l'usuari <b>{html.escape(user['username'])}</b> "
                                               "de Pregó. Ací rebràs els teus resums.")
                 return
         user = db.one("SELECT * FROM users WHERE tg_chat_id = ?", (chat_id,))
@@ -136,8 +136,8 @@ def handle_update(upd: dict) -> None:
             notify.send_telegram(chat_id, "Ací t'arriben els resums de Pregó. Els filtres i els processos es "
                                           "gestionen en la web.")
         else:
-            notify.send_telegram(chat_id, "Este xat no està vinculat. Entra en Pregó → Configuració → Avisos "
-                                          "i prem «Vincular».")
+            notify.send_telegram(chat_id, "Este xat no està connectat. Entra en Pregó → Configuració → Avisos "
+                                          "i prem «Connectar el meu Telegram».")
         return
     cb = upd.get("callback_query")
     if not cb:

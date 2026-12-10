@@ -299,7 +299,7 @@ def send_test(user) -> list[str]:
         except Exception as e:  # noqa: BLE001
             results.append(f"Telegram: {e}")
     else:
-        results.append("Telegram: sense vincular")
+        results.append("Telegram: no està connectat (Configuració → Avisos)")
     if user["email"]:
         try:
             send_email(user["email"], "Pregó: prova", "Els avisos per correu funcionen.",
