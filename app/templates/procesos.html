@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager %}
+{% block title %}Procesos · Pregó{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Procesos</h1><span class="muted">Cada convocatoria o trámite, con todas las fases que han salido en los boletines.</span></div>
+</div>
+<div class="tabs">
+  {% for key, label in [('siguiendo', '⭐ Siguiendo'), ('candidato', '🔎 Candidatos'), ('todos', 'Todos'), ('sin', 'Sin marcar'), ('ignorado', '🙈 Ignorados')] %}
+    <a href="/procesos?estado={{ key }}&q={{ q | urlencode }}&tipo={{ tipo }}" class="{{ 'on' if estado == key }}">{{ label }}{% if key in counts %}<span class="n">{{ counts[key] }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<form class="row" method="get" action="/procesos" style="margin-bottom:1rem">
+  <input type="hidden" name="estado" value="{{ estado }}">
+  <div><input type="search" name="q" value="{{ q }}" placeholder="Buscar en título, órgano, provincia o id…"></div>
+  <div class="shrink"><select name="tipo">
+    <option value="">Empleo y trámites</option>
+    <option value="emp" {{ 'selected' if tipo == 'emp' }}>Solo empleo público</option>
+    <option value="proc" {{ 'selected' if tipo == 'proc' }}>Solo trámites</option>
+  </select></div>
+  <div class="shrink"><button>Buscar</button></div>
+</form>
+<div class="card">
+  {% for r in rows %}
+    <div class="item">
+      <div class="body">
+        <div class="title"><a href="/procesos/{{ r.id }}">{{ r.title }}</a></div>
+        <div class="meta">{{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
+          · {{ 'Empleo' if r.kind == 'emp' else 'Trámite' }} {{ r.ext_id }}</div>
+        <div><span class="tag fase">{{ r.last_fase or 'Novedad' }}</span>
+          <span class="small muted">último: {{ r.last_date | fecha }}{% if r.first_date != r.last_date %} · desde {{ r.first_date | fecha }}{% endif %}</span></div>
+      </div>
+      <div class="side">{% with pid=r.id, status=r.status, compact=False %}{% include "_status.html" %}{% endwith %}</div>
+    </div>
+  {% else %}
+    <div class="empty">
+      {% if estado == 'siguiendo' %}No sigues ningún proceso todavía. Míralos en <a href="/procesos?estado=todos">Todos</a> o en los <a href="/procesos?estado=candidato">candidatos</a>.
+      {% elif estado == 'candidato' %}No hay candidatos. Aparecen cuando un boletín nuevo trae algo que encaja con tus <a href="/filtros">filtros</a>.
+      {% else %}No hay procesos con estos criterios.{% endif %}
+    </div>
+  {% endfor %}
+</div>
+<p class="muted small">{{ total }} procesos</p>
+{{ pager(p, pages, '/procesos?estado=' ~ estado ~ '&q=' ~ (q | urlencode) ~ '&tipo=' ~ tipo ~ '&') }}
+{% endblock %}

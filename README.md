@@ -1,0 +1,105 @@
+# Pregó
+
+Pregó lee cada día el **Butlletí de novetats PROP** de la Generalitat Valenciana, guarda cada convocatoria y cada trámite con todas las fases que van saliendo, y te avisa por **Telegram** o **correo**:
+
+- **Candidatos:** cuando sale un proceso nuevo que encaja con tus filtros, te llega una sola vez, con botones para seguirlo o ignorarlo.
+- **Seguimiento:** de los procesos que sigues te llega cada fase nueva (bases, listas, exámenes, adjudicaciones…).
+- **Un resumen al día**, a la hora que elijas. Si no hay novedades, no se envía nada.
+
+Analiza los boletines con reglas fijas, sin IA: la plantilla del boletín marca cada parte con una clase CSS. Si la GVA la cambia y un boletín sale sin convocatorias, los administradores reciben un aviso.
+
+Es multiusuario: todos ven los mismos correos y procesos, y cada uno tiene sus propios filtros, seguimientos y avisos.
+
+## Instalación en Unraid
+
+1. **Docker → Add Container** y, en *Template*, pega la URL de la plantilla:
+   `https://raw.githubusercontent.com/arnaupool/prego/main/unraid/prego.xml`
+   También puedes rellenarlo a mano: imagen `ghcr.io/arnaupool/prego:latest`, puerto `8080`, volumen `/data`.
+2. Pon una **contraseña de administrador** (`ADMIN_PASSWORD`). Solo se usa en el primer arranque; después se cambia desde la web.
+3. Arranca el contenedor y entra en `http://IP-del-unraid:8080`.
+
+Con Docker Compose:
+
+```yaml
+services:
+  prego:
+    image: ghcr.io/arnaupool/prego:latest
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+    environment:
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: cambia-esto
+      TZ: Europe/Madrid
+    restart: unless-stopped
+```
+
+## Puesta en marcha
+
+### 1. Un buzón para los boletines
+
+Lo más sencillo es crear una **cuenta de Gmail nueva** solo para Pregó:
+
+1. Activa la **verificación en dos pasos** en esa cuenta.
+2. Crea una **contraseña de aplicación** (Cuenta de Google → Seguridad → Contraseñas de aplicaciones).
+3. Haz que le lleguen los boletines. Hay dos maneras:
+   - Suscribe esa dirección al Butlletí de novetats PROP en la sede de la GVA.
+   - O, desde el Gmail donde ya los recibes, crea un filtro `from:subscripcion_prop@gva.es` → *Reenviar a* la cuenta nueva. Gmail pedirá confirmar el reenvío desde la cuenta nueva.
+
+Pregó solo **lee** el buzón: no marca nada como leído ni borra correos. Si el contenedor está apagado unos días, al volver procesa todo lo que haya llegado mientras tanto. Recuerda el último correo leído y descarta los repetidos por `Message-ID`.
+
+Vale cualquier otro buzón con IMAP (por ejemplo, uno de tu dominio).
+
+### 2. Ajustes de administrador
+
+En **Ajustes → Administración**:
+
+- **Buzón (IMAP):** servidor `imap.gmail.com`, puerto `993`, la dirección y la contraseña de aplicación. Pulsa *Probar conexión* y después *Comprobar ahora*.
+- **Correo saliente (SMTP):** `smtp.gmail.com`, puerto `465`. Si dejas el usuario y la contraseña vacíos, usa los del buzón.
+- **Bot de Telegram:** crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) y pega aquí su token. El bot consulta a Telegram por su cuenta (long polling), así que no hace falta exponer Pregó a Internet.
+- **URL de Pregó:** la dirección con la que entras (por ejemplo `http://192.168.1.10:8080`). Se usa en los enlaces de los avisos.
+- **Importar boletines:** sube .eml antiguos para tener histórico desde el primer día (en Gmail: ⋮ → *Descargar mensaje*). Los importados no generan avisos.
+
+Los usuarios se crean en **Usuarios**. No hay registro abierto.
+
+### 3. Cada usuario
+
+- **Ajustes → Telegram → Vincular:** abre el enlace al bot y pulsa *Iniciar*.
+- **Ajustes → Mis avisos:** elige los canales (Telegram y/o correo) y la hora del resumen.
+- **Filtros:** crea uno o varios. Mientras escribes, la vista previa muestra lo que habría encajado en el histórico.
+
+## Cómo funcionan los filtros
+
+Los criterios que rellenes tienen que cumplirse todos. No distinguen mayúsculas ni acentos, y basta con un trozo de palabra (`tecnic` encaja con «Tècnic/a»).
+
+| Campo | Cómo se aplica |
+|---|---|
+| Palabras | Una línea por opción. Encaja si alguna línea tiene **todas** sus palabras en el título o en el órgano. |
+| Excluir | Igual; si alguna línea encaja, el filtro no coincide. |
+| Qué | Empleo público y/o procedimientos y trámites. |
+| Ámbito, tipo, provincia | Valores tal como salen en el boletín (se eligen de una lista). |
+| Órgano / fase contiene | Una línea por opción, por ejemplo `Oliva` u `obertura de termini`. |
+
+Un proceso que encaja te llega como candidato **una sola vez**. Sus fases siguientes solo te llegan si pulsas **Seguir**, en Telegram o en la web.
+
+## Datos
+
+En `/data`:
+
+- `prego.db`: SQLite con usuarios, filtros, procesos, fases y ajustes. Las contraseñas del buzón, del SMTP y del bot se guardan aquí.
+- `emails/`: una copia de cada boletín (.eml), unos 60 KB por boletín.
+
+Para hacer una copia de seguridad, basta con copiar la carpeta.
+
+## Desarrollo
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+.venv/bin/python -m pytest
+PREGO_DATA=./data-dev ADMIN_PASSWORD=algo-largo .venv/bin/uvicorn app.main:app --reload
+```
+
+- `app/parser.py`: analizador del boletín. Los tests usan boletines reales de `tests/fixtures/`.
+- `app/ingest.py`: guarda cada boletín, actualiza los procesos y pone los avisos en cola.
+- `app/background.py`: comprobación del buzón, resúmenes y bot de Telegram.
+
+Cada push a `main` pasa los tests y publica la imagen `ghcr.io/arnaupool/prego:latest` con una GitHub Action.

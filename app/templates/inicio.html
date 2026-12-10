@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import entry_list %}
+{% block content %}
+{% if not imap_ok %}
+  <div class="notice">El buzón aún no está configurado: {% if user.is_admin %}ve a <a href="/ajustes#buzon">Ajustes → Buzón</a>{% else %}avisa a un administrador{% endif %}.
+    Mientras tanto puedes importar boletines .eml{% if user.is_admin %} en <a href="/ajustes#importar">Ajustes → Importar</a>{% endif %}.</div>
+{% endif %}
+{% if not has_filters %}
+  <div class="notice">No tienes filtros: así no te llegará ningún candidato. <a href="/filtros/nuevo">Crea el primero</a>.</div>
+{% endif %}
+
+<div class="stats">
+  <a class="stat" href="/procesos?estado=siguiendo"><b>{{ counts.get('siguiendo', 0) }}</b><span>procesos que sigues</span></a>
+  <a class="stat" href="/procesos?estado=candidato"><b>{{ counts.get('candidato', 0) }}</b><span>candidatos por decidir</span></a>
+  <div class="stat"><b>{{ pending }}</b><span>avisos para el próximo resumen ({{ user.digest_time }})</span></div>
+  <a class="stat" href="/correos"><b>{{ last.bulletin_date | fecha if last else '—' }}</b><span>último boletín</span></a>
+</div>
+
+<div class="grid" style="grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr)">
+  <section class="card">
+    {% if last %}
+      <div class="pagehead" style="margin-bottom:.5rem">
+        <div><h2 style="margin:0">{{ last.subject }}</h2>
+          <span class="muted small">{{ last.n_items }} convocatorias · <a href="/correos/{{ last.id }}">ver el correo</a></span></div>
+      </div>
+      {{ entry_list(items) }}
+    {% else %}
+      <div class="empty">Todavía no ha llegado ningún boletín.</div>
+    {% endif %}
+  </section>
+  <aside class="card">
+    <h2>Últimas fases de lo que sigues</h2>
+    {% for e in followed %}
+      <div class="item">
+        <div class="body">
+          <div class="title"><a href="/procesos/{{ e.pid }}">{{ e.ptitle }}</a></div>
+          <div class="meta">{{ e.bulletin_date | fecha }} · {{ e.organo }}</div>
+          <span class="tag fase">{{ e.fase or 'Novedad' }}</span>
+        </div>
+      </div>
+    {% else %}
+      <p class="muted">Aún no sigues ningún proceso. Pulsa <b>⭐ Seguir</b> en cualquiera para recibir todas sus fases.</p>
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,169 @@
+"""Entrada de boletines: guarda el .eml, lo analiza, actualiza procesos y prepara los avisos."""
+from __future__ import annotations
+
+import hashlib
+import logging
+import sqlite3
+from dataclasses import dataclass
+
+from . import db, filters
+from .config import EMAILS_DIR
+from .parser import Bulletin, Item, looks_like_bulletin, parse_eml
+
+log = logging.getLogger("prego.ingest")
+
+
+@dataclass
+class Result:
+    email_id: int | None
+    status: str          # ok | vacio | duplicado | no_boletin | error
+    n_items: int = 0
+    subject: str = ""
+    new_notifications: int = 0
+
+
+def _message_id(b: Bulletin, raw: bytes) -> str:
+    return b.message_id or "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
+    """source: «imap» o «subida». notify=False para importaciones (no genera avisos)."""
+    try:
+        b = parse_eml(raw)
+    except Exception as e:  # noqa: BLE001 - un correo raro no debe tumbar la app
+        log.exception("No se pudo leer el correo")
+        db.event("error", f"No se pudo leer un correo ({source}): {e}")
+        return Result(None, "error")
+    mid = _message_id(b, raw)
+    if db.one("SELECT id FROM emails WHERE message_id = ?", (mid,)):
+        return Result(None, "duplicado", subject=b.subject)
+    if not looks_like_bulletin(b.subject) and not b.items:
+        return Result(None, "no_boletin", subject=b.subject)
+
+    stamp = (b.bulletin_date.isoformat() if b.bulletin_date else "sin-fecha")
+    raw_file = f"{stamp}_{hashlib.sha256(mid.encode()).hexdigest()[:12]}.eml"
+    (EMAILS_DIR / raw_file).write_bytes(raw)
+    status = "ok" if b.items else "vacio"
+    late = bool(b.bulletin_date and b.bulletin_date.isoformat() < db.today())
+
+    with db.tx() as c:
+        cur = c.execute(
+            "INSERT INTO emails(message_id, subject, bulletin_date, sent_at, received_at, source, raw_file,"
+            " n_items, unknown_links, status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (mid, b.subject, b.bulletin_date.isoformat() if b.bulletin_date else None,
+             b.sent_at.isoformat() if b.sent_at else None, db.now(), source, raw_file,
+             len(b.items), b.unknown_links, status))
+        email_id = cur.lastrowid
+        _store_items(c, email_id, b)
+        n_notif = _queue_notifications(c, email_id, late) if notify else 0
+
+    if status == "vacio":
+        msg = (f"El boletín «{b.subject}» no tiene ninguna convocatoria reconocible. "
+               "Puede que la GVA haya cambiado la plantilla.")
+        db.event("error", msg)
+        from . import notify as notify_mod  # import tardío: evita el ciclo
+        notify_mod.alert_admins(msg)
+    else:
+        db.event("info", f"{b.subject}: {len(b.items)} convocatorias ({source})"
+                 + (f", {n_notif} avisos en cola" if n_notif else ""))
+    return Result(email_id, status, len(b.items), b.subject, n_notif)
+
+
+def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> None:
+    bdate = b.bulletin_date.isoformat() if b.bulletin_date else None
+    touched: dict[int, Item] = {}
+    for it in b.items:
+        row = c.execute("SELECT id FROM processes WHERE kind = ? AND ext_id = ?", (it.kind, it.ext_id)).fetchone()
+        if row:
+            pid = row["id"]
+        else:
+            pid = c.execute(
+                "INSERT INTO processes(kind, ext_id, title, bloque, ambito, tipo, provincia, organo)"
+                " VALUES(?,?,?,?,?,?,?,?)",
+                (it.kind, it.ext_id, it.title, it.bloque, it.ambito, it.tipo, it.provincia, it.organo)).lastrowid
+        c.execute(
+            "INSERT INTO entries(process_id, email_id, bulletin_date, etapa, title, url, fase, fase_detalle,"
+            " position) VALUES(?,?,?,?,?,?,?,?,?)",
+            (pid, email_id, bdate, it.etapa, it.title, it.url, it.fase, it.fase_detalle, it.position))
+        touched[pid] = it
+    for pid, it in touched.items():
+        _refresh_process(c, pid, it, bdate)
+
+
+def _refresh_process(c: sqlite3.Connection, pid: int, it: Item, bdate: str | None) -> None:
+    """Fechas y última fase a partir de todas sus apariciones; el contexto, del boletín más reciente."""
+    latest = c.execute(
+        "SELECT e.*, m.bulletin_date AS bd FROM entries e JOIN emails m ON m.id = e.email_id"
+        " WHERE e.process_id = ? ORDER BY m.bulletin_date DESC, e.email_id DESC, e.position DESC LIMIT 1",
+        (pid,)).fetchone()
+    span = c.execute("SELECT MIN(bulletin_date) AS a, MAX(bulletin_date) AS b FROM entries WHERE process_id = ?",
+                     (pid,)).fetchone()
+    c.execute("UPDATE processes SET first_date = ?, last_date = ?, last_fase = ?, last_url = ?, title = ? WHERE id = ?",
+              (span["a"], span["b"], latest["fase"], latest["url"], latest["title"], pid))
+    if bdate and bdate >= (span["b"] or ""):
+        c.execute("UPDATE processes SET bloque = ?, ambito = ?, tipo = ?, provincia = ?, organo = ? WHERE id = ?",
+                  (it.bloque, it.ambito, it.tipo, it.provincia, it.organo, pid))
+
+
+def item_for_filter(row: sqlite3.Row | dict) -> dict:
+    keys = row.keys() if hasattr(row, "keys") else row
+    get = (lambda k: row[k] if k in keys else "")
+    return {"kind": get("kind"), "title": get("title"), "organo": get("organo"), "ambito": get("ambito"),
+            "tipo": get("tipo"), "provincia": get("provincia"), "fase": get("fase")}
+
+
+def _queue_notifications(c: sqlite3.Connection, email_id: int, late: bool) -> int:
+    entries = c.execute(
+        "SELECT e.id AS entry_id, e.process_id, e.title, e.fase, p.kind, p.organo, p.ambito, p.tipo, p.provincia"
+        " FROM entries e JOIN processes p ON p.id = e.process_id WHERE e.email_id = ? ORDER BY e.position",
+        (email_id,)).fetchall()
+    users = c.execute("SELECT id FROM users").fetchall()
+    rules = {}
+    for f in c.execute("SELECT id, user_id, rule FROM filters WHERE active = 1").fetchall():
+        rules.setdefault(f["user_id"], []).append((f["id"], filters.load(f["rule"])))
+    count = 0
+    ts = db.now()
+    for u in users:
+        uid = u["id"]
+        new_candidates: set[int] = set()
+        for e in entries:
+            st = c.execute("SELECT status FROM user_process WHERE user_id = ? AND process_id = ?",
+                           (uid, e["process_id"])).fetchone()
+            status = st["status"] if st else None
+            reason, fid = None, None
+            if status == "siguiendo":
+                reason = "seguimiento"
+            elif status == "candidato" and e["process_id"] in new_candidates:
+                reason = "candidato"   # otra fase del mismo proceso en el mismo boletín
+            elif status is None:
+                for fid_, rule in rules.get(uid, []):
+                    if filters.matches(rule, item_for_filter(e)):
+                        reason, fid = "candidato", fid_
+                        c.execute("INSERT INTO user_process(user_id, process_id, status, since, filter_id)"
+                                  " VALUES(?,?,?,?,?)", (uid, e["process_id"], "candidato", ts, fid))
+                        new_candidates.add(e["process_id"])
+                        break
+            if reason:
+                c.execute("INSERT OR IGNORE INTO notifications(user_id, entry_id, reason, filter_id, late, created_at)"
+                          " VALUES(?,?,?,?,?,?)", (uid, e["entry_id"], reason, fid, int(late), ts))
+                count += 1
+    return count
+
+
+def reparse_all() -> int:
+    """Vuelve a analizar todos los .eml guardados (tras mejorar el analizador). No genera avisos."""
+    rows = db.all("SELECT id, raw_file FROM emails ORDER BY bulletin_date, id")
+    for r in rows:
+        path = EMAILS_DIR / r["raw_file"]
+        if not path.exists():
+            continue
+        b = parse_eml(path.read_bytes())
+        with db.tx() as c:
+            c.execute("DELETE FROM entries WHERE email_id = ?", (r["id"],))
+            _store_items(c, r["id"], b)
+            c.execute("UPDATE emails SET n_items = ?, unknown_links = ?, status = ? WHERE id = ?",
+                      (len(b.items), b.unknown_links, "ok" if b.items else "vacio", r["id"]))
+    with db.tx() as c:
+        c.execute("DELETE FROM processes WHERE id NOT IN (SELECT DISTINCT process_id FROM entries)")
+    db.event("info", f"Reanalizados {len(rows)} boletines")
+    return len(rows)

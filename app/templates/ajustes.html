@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Ajustes · Pregó{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Ajustes</h1></div></div>
+
+<div class="grid">
+  <section class="card" id="avisos">
+    <h2>Mis avisos</h2>
+    <p class="muted small">Un resumen al día con lo nuevo de los procesos que sigues y los candidatos de tus filtros. Si no hay nada, no se envía.</p>
+    <form method="post" action="/ajustes/avisos">
+      <label for="dt">Hora del resumen</label>
+      <input id="dt" type="time" name="digest_time" value="{{ user.digest_time }}" required>
+      <label class="check"><input type="checkbox" name="notify_telegram" value="1" {{ 'checked' if user.notify_telegram }} {{ 'disabled' if not user.tg_chat_id }}> Por Telegram {% if not user.tg_chat_id %}<span class="muted small">(vincula tu chat abajo)</span>{% endif %}</label>
+      <label class="check"><input type="checkbox" name="notify_email" value="1" {{ 'checked' if user.notify_email }}> Por correo</label>
+      <label for="em">Mi correo</label>
+      <input id="em" type="email" name="email" value="{{ user.email }}" placeholder="tu@correo.com">
+      {% if not smtp_ok %}<p class="small muted">El correo saliente aún no está configurado.</p>{% endif %}
+      <div class="actions"><button class="primary">Guardar</button></div>
+    </form>
+    <div class="actions">
+      <form class="inline" method="post" action="/ajustes/prueba"><button>Enviar prueba</button></form>
+      <form class="inline" method="post" action="/ajustes/enviar-ahora"><button title="Envía ya lo pendiente, sin esperar a la hora">Enviar resumen ahora</button></form>
+    </div>
+  </section>
+
+  <section class="card" id="telegram">
+    <h2>Telegram</h2>
+    {% if user.tg_chat_id %}
+      <p>Vinculado con <b>{{ user.tg_name or user.tg_chat_id }}</b>.</p>
+      <form method="post" action="/ajustes/telegram/desvincular"><button class="danger">Desvincular</button></form>
+    {% elif not bot %}
+      <p class="muted">Un administrador tiene que configurar antes el bot de Telegram.</p>
+    {% elif user.tg_link_code %}
+      <p>Abre este enlace en el móvil o en Telegram y pulsa <b>Iniciar</b>:</p>
+      <p><a class="btn primary" href="https://t.me/{{ bot }}?start={{ user.tg_link_code }}" target="_blank" rel="noopener">Abrir @{{ bot }}</a></p>
+      <p class="small muted">Cuando lo hagas, recarga esta página.</p>
+    {% else %}
+      <p>Vincula tu chat para recibir los resúmenes y poder pulsar «Seguir» desde Telegram.</p>
+      <form method="post" action="/ajustes/telegram/vincular"><button class="primary">Vincular</button></form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Contraseña</h2>
+    <form method="post" action="/ajustes/password">
+      <label for="cur">Actual</label><input id="cur" type="password" name="current" autocomplete="current-password" required>
+      <label for="new">Nueva</label><input id="new" type="password" name="new" autocomplete="new-password" minlength="8" required>
+      <label for="rep">Repite la nueva</label><input id="rep" type="password" name="repeat" autocomplete="new-password" minlength="8" required>
+      <div class="actions"><button>Cambiar</button></div>
+    </form>
+  </section>
+</div>
+
+{% if user.is_admin %}
+<h2 style="margin-top:1.5rem">Administración</h2>
+<div class="grid">
+  <section class="card" id="buzon">
+    <h2>Buzón (IMAP)</h2>
+    <p class="muted small">El buzón dedicado al que llega el boletín. Con Gmail: activa la verificación en dos pasos y crea una <i>contraseña de aplicación</i>. Pregó solo lee: no marca ni borra nada.</p>
+    <form method="post" action="/admin/buzon">
+      <div class="row">
+        <div><label for="ih">Servidor</label><input id="ih" type="text" name="imap_host" value="{{ imap.imap_host }}"></div>
+        <div class="shrink" style="width:90px"><label for="ip">Puerto</label><input id="ip" type="number" name="imap_port" value="{{ imap.imap_port }}"></div>
+      </div>
+      <label for="iu">Usuario</label><input id="iu" type="text" name="imap_user" value="{{ imap.imap_user }}" placeholder="prego.boletin@gmail.com" autocomplete="off">
+      <label for="ipw">Contraseña {% if imap.has_password %}<span class="muted">— guardada; vacío = no cambiarla</span>{% endif %}</label>
+      <input id="ipw" type="password" name="imap_password" autocomplete="new-password">
+      <div class="row">
+        <div><label for="if">Carpeta</label><input id="if" type="text" name="imap_folder" value="{{ imap.imap_folder }}"></div>
+        <div><label for="pm">Comprobar cada (min)</label><input id="pm" type="number" min="5" name="poll_minutes" value="{{ imap.poll_minutes }}"></div>
+      </div>
+      <div class="actions"><button class="primary">Guardar</button></div>
+    </form>
+    <div class="actions">
+      <form class="inline" method="post" action="/admin/buzon/probar"><button>Probar conexión</button></form>
+      <form class="inline" method="post" action="/admin/buzon/comprobar"><button>Comprobar ahora</button></form>
+    </div>
+    <p class="small muted">Última comprobación: {{ imap_last_check | fechahora }}</p>
+    {% if imap_last_error %}<p class="small level-error">Último error: {{ imap_last_error }}</p>{% endif %}
+  </section>
+
+  <section class="card" id="smtp">
+    <h2>Correo saliente (SMTP)</h2>
+    <p class="muted small">Para enviar los resúmenes. Si dejas usuario y contraseña vacíos, se usan los del buzón.</p>
+    <form method="post" action="/admin/smtp">
+      <div class="row">
+        <div><label for="sh">Servidor</label><input id="sh" type="text" name="smtp_host" value="{{ smtp.smtp_host }}"></div>
+        <div class="shrink" style="width:90px"><label for="sp">Puerto</label><input id="sp" type="number" name="smtp_port" value="{{ smtp.smtp_port }}"></div>
+      </div>
+      <p class="small muted">465 = SSL; cualquier otro (587) = STARTTLS.</p>
+      <label for="su">Usuario</label><input id="su" type="text" name="smtp_user" value="{{ smtp.smtp_user }}" placeholder="(el del buzón)" autocomplete="off">
+      <label for="spw">Contraseña {% if smtp.has_password %}<span class="muted">— guardada; vacío = no cambiarla</span>{% endif %}</label>
+      <input id="spw" type="password" name="smtp_password" autocomplete="new-password" placeholder="(la del buzón)">
+      <div class="actions"><button class="primary">Guardar</button></div>
+    </form>
+  </section>
+
+  <section class="card" id="bot">
+    <h2>Bot de Telegram</h2>
+    {% if bot %}
+      <p>Conectado: <b>@{{ bot }}</b>. Cada usuario vincula su chat desde sus ajustes.</p>
+      {% if telegram_error %}<p class="small level-error">Último error: {{ telegram_error }}</p>{% endif %}
+      <form method="post" action="/admin/telegram/quitar"><button class="danger">Desconectar bot</button></form>
+    {% else %}
+      <p class="muted small">Crea un bot con <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> (<code>/newbot</code>) y pega aquí su token. No hace falta exponer Pregó a Internet.</p>
+      <form method="post" action="/admin/telegram">
+        <label for="tt">Token</label><input id="tt" type="password" name="telegram_token" autocomplete="off" placeholder="123456:ABC…">
+        <div class="actions"><button class="primary">Conectar</button></div>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="card" id="general">
+    <h2>General</h2>
+    <form method="post" action="/admin/general">
+      <label for="pu">URL de Pregó <span class="muted">— para los enlaces de los avisos</span></label>
+      <input id="pu" type="url" name="public_url" value="{{ public_url }}" placeholder="http://192.168.1.10:8080">
+      <div class="actions"><button class="primary">Guardar</button></div>
+    </form>
+    <p class="small muted">Versión {{ version }}{% if commit %} ({{ commit }}){% endif %}</p>
+  </section>
+
+  <section class="card" id="importar">
+    <h2>Importar boletines</h2>
+    <p class="muted small">Sube boletines antiguos en .eml (en Gmail: ⋮ → «Descargar mensaje»). Se guardan sin enviar avisos. Ya hay {{ n_emails }}.</p>
+    <form method="post" action="/admin/importar" enctype="multipart/form-data">
+      <input type="file" name="files" accept=".eml,message/rfc822" multiple required>
+      <div class="actions"><button class="primary">Importar</button></div>
+    </form>
+    <form method="post" action="/admin/reanalizar" onsubmit="return confirm('Se volverán a analizar todos los boletines guardados. Los avisos pendientes de esos boletines se perderán. ¿Seguir?')">
+      <div class="actions"><button>Reanalizar todos</button><span class="small muted">tras una actualización del analizador</span></div>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Registro</h2>
+  <div class="events">
+    <table>
+      {% for e in events %}
+        <tr><td class="muted" style="white-space:nowrap">{{ e.at | fechahora }}</td><td class="level-{{ e.level }}">{{ e.message }}</td></tr>
+      {% else %}
+        <tr><td class="muted">Sin eventos.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

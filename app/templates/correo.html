@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import entry_list %}
+{% block title %}{{ mail.subject }} · Pregó{% endblock %}
+{% block content %}
+<p class="small"><a href="/correos">← Correos</a></p>
+<div class="pagehead">
+  <div><h1>{{ mail.subject }}</h1>
+    <span class="muted">{{ mail.n_items }} convocatorias · {{ 'llegó al buzón' if mail.source == 'imap' else 'importado' }} el {{ mail.received_at | fechahora }}</span></div>
+  <div class="actions" style="margin:0"><a class="btn" href="/correos/{{ mail.id }}/eml">Descargar .eml</a></div>
+</div>
+{% if mail.status == 'vacio' %}<div class="flash err">No se ha reconocido ninguna convocatoria en este correo. Si es un boletín normal, puede que haya cambiado la plantilla.</div>{% endif %}
+<div class="card">
+  <h2>Convocatorias</h2>
+  {{ entry_list(items) }}
+</div>
+<details class="card">
+  <summary>Ver el correo original</summary>
+  <p class="small"><a href="/correos/{{ mail.id }}/original" target="_blank" rel="noopener">Abrir en otra pestaña ↗</a></p>
+  <iframe class="original" src="/correos/{{ mail.id }}/original" sandbox="allow-popups allow-popups-to-escape-sandbox" loading="lazy"></iframe>
+</details>
+{% endblock %}

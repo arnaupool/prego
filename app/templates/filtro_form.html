@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ f.name if f else 'Nuevo filtro' }} · Pregó{% endblock %}
+{% block content %}
+<p class="small"><a href="/filtros">← Filtros</a></p>
+<h1>{{ 'Editar filtro' if f else 'Nuevo filtro' }}</h1>
+<p class="muted">Los criterios se combinan: tienen que cumplirse todos los que rellenes. Sin mayúsculas ni acentos: <code>tecnic</code> encaja con «Tècnic/a».</p>
+<div class="grid" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)">
+  <form class="card" id="ff" method="post" action="/filtros/guardar">
+    <input type="hidden" name="id" value="{{ f.id if f else '' }}">
+    <label for="name">Nombre</label>
+    <input id="name" type="text" name="name" value="{{ f.name if f else '' }}" placeholder="Prevención de riesgos" required>
+
+    <label for="terms">Palabras <span class="muted">— una línea por opción; en cada línea, todas sus palabras</span></label>
+    <textarea id="terms" name="terms" placeholder="tecnic prevencio&#10;riscos laborals&#10;A1-01">{{ rule.terms | join('\n') }}</textarea>
+
+    <label for="exclude">Excluir si contiene <span class="muted">— misma regla</span></label>
+    <textarea id="exclude" name="exclude" placeholder="director medic&#10;borsa">{{ rule.exclude | join('\n') }}</textarea>
+
+    <label>Qué</label>
+    <label class="check"><input type="checkbox" name="kinds" value="emp" {{ 'checked' if 'emp' in rule.kinds }}> Empleo público</label>
+    <label class="check"><input type="checkbox" name="kinds" value="proc" {{ 'checked' if 'proc' in rule.kinds }}> Procedimientos y trámites</label>
+    <p class="small muted">Ninguno marcado = los dos.</p>
+
+    <details {{ 'open' if rule.ambitos or rule.tipos or rule.provincias or rule.organo or rule.fase }}>
+      <summary>Más criterios</summary>
+      <label for="ambitos">Ámbito <span class="muted">— Ctrl/⌘ para varios</span></label>
+      <select id="ambitos" name="ambitos" multiple>
+        {% for v in values.ambito %}<option {{ 'selected' if v in rule.ambitos }}>{{ v }}</option>{% endfor %}
+      </select>
+      <label for="tipos">Tipo de proceso</label>
+      <select id="tipos" name="tipos" multiple>
+        {% for v in values.tipo %}<option {{ 'selected' if v in rule.tipos }}>{{ v }}</option>{% endfor %}
+      </select>
+      <label for="provincias">Provincia <span class="muted">— solo entidades locales</span></label>
+      <select id="provincias" name="provincias" multiple>
+        {% for v in values.provincia %}<option {{ 'selected' if v in rule.provincias }}>{{ v }}</option>{% endfor %}
+      </select>
+      <label for="organo">Órgano contiene <span class="muted">— una línea por opción</span></label>
+      <textarea id="organo" name="organo" placeholder="Oliva&#10;Universitat Politècnica">{{ rule.organo | join('\n') }}</textarea>
+      <label for="fase">Fase contiene <span class="muted">— una línea por opción</span></label>
+      <textarea id="fase" name="fase" placeholder="obertura de termini">{{ rule.fase | join('\n') }}</textarea>
+      <p class="small muted">Las listas se llenan con lo que ha salido en los boletines que tiene Pregó.</p>
+    </details>
+    <div class="actions"><button class="primary" type="submit">Guardar</button><a class="btn" href="/filtros">Cancelar</a></div>
+  </form>
+  <section class="card">
+    <h2>Habría encajado con…</h2>
+    <div id="preview" hx-post="/filtros/vista-previa" hx-include="#ff"
+         hx-trigger="load, input changed delay:500ms from:#ff, change from:#ff">
+      <p class="muted">Escribe algún criterio.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

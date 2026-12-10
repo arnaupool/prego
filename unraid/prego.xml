@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>prego</Name>
+  <Repository>ghcr.io/arnaupool/prego:latest</Repository>
+  <Registry>https://github.com/arnaupool/prego/pkgs/container/prego</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/arnaupool/prego/issues</Support>
+  <Project>https://github.com/arnaupool/prego</Project>
+  <Overview>Lee el Butlletí de novetats PROP de la Generalitat Valenciana desde un buzón IMAP, guarda cada convocatoria y sus fases, y avisa por Telegram o correo de lo que encaja con tus filtros y de cada novedad de los procesos que sigues. Multiusuario.</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/arnaupool/prego/main/unraid/prego.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/arnaupool/prego/main/app/static/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <Requires>Un buzón con IMAP suscrito al boletín PROP (p. ej. una Gmail con contraseña de aplicación). Opcional: un bot de Telegram de @BotFather. El buzón, el SMTP y el bot se configuran desde la web.</Requires>
+  <Config Name="Puerto web" Target="8080" Default="8080" Mode="tcp" Description="Puerto de la interfaz web" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Datos" Target="/data" Default="/mnt/user/appdata/prego" Mode="rw" Description="Base de datos y copia de cada boletín (.eml)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/prego</Config>
+  <Config Name="Usuario administrador" Target="ADMIN_USER" Default="admin" Mode="" Description="Solo se usa en el primer arranque, para crear el primer administrador" Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
+  <Config Name="Contraseña del administrador" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Solo en el primer arranque (mínimo 8 caracteres). Después se cambia desde la web" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Zona horaria" Target="TZ" Default="Europe/Madrid" Mode="" Description="Para la hora de los resúmenes" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Madrid</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Usuario con el que corre Pregó y dueño de /data (99 = nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Grupo (100 = users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="000" Mode="" Description="Permisos de los archivos creados (000 = como el resto de Unraid)" Type="Variable" Display="advanced" Required="false" Mask="false">000</Config>
+</Container>

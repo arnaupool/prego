@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Pregó{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+{% if user %}
+<header class="top">
+  <div class="inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Pregó</a>
+    <nav class="main">
+      <a href="/" class="{{ 'on' if nav == 'inicio' }}">Inicio</a>
+      <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}">Procesos</a>
+      <a href="/correos" class="{{ 'on' if nav == 'correos' }}">Correos</a>
+      <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">Filtros</a>
+      <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">Ajustes</a>
+      {% if user.is_admin %}<a href="/usuarios" class="{{ 'on' if nav == 'usuarios' }}">Usuarios</a>{% endif %}
+    </nav>
+    <div class="who">
+      <span>{{ user.username }}</span>
+      <form method="post" action="/logout"><button class="small">Salir</button></form>
+    </div>
+  </div>
+</header>
+{% endif %}
+<main>
+  {% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
+  {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

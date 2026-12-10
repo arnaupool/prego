@@ -1,0 +1,9 @@
+.venv/
+data/
+data-dev/
+__pycache__/
+*.pyc
+.env
+.env.dev
+.claude/
+.pytest_cache/

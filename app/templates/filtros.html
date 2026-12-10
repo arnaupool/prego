@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Filtros · Pregó{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Filtros</h1><span class="muted">Lo que encaje con algún filtro activo te llega como <b>candidato</b> (una sola vez por proceso). Si lo sigues, te llegan todas sus fases.</span></div>
+  <a class="btn primary" href="/filtros/nuevo">+ Nuevo filtro</a>
+</div>
+<div class="card">
+  {% for f, desc in rows %}
+    <div class="item">
+      <div class="body">
+        <div class="title"><a href="/filtros/{{ f.id }}">{{ f.name }}</a> {% if not f.active %}<span class="tag">pausado</span>{% endif %}</div>
+        <div class="meta">{{ desc }}</div>
+      </div>
+      <div class="side actions" style="margin:0">
+        <form class="inline" method="post" action="/filtros/{{ f.id }}/activar"><button class="small">{{ 'Pausar' if f.active else 'Activar' }}</button></form>
+        <form class="inline" method="post" action="/filtros/{{ f.id }}/borrar" onsubmit="return confirm('¿Borrar el filtro «{{ f.name }}»?')"><button class="small danger">Borrar</button></form>
+      </div>
+    </div>
+  {% else %}
+    <div class="empty">No tienes filtros. <a href="/filtros/nuevo">Crea uno</a>: por ejemplo, palabras como <code>tecnic prevencio</code> o <code>A1-01</code>.</div>
+  {% endfor %}
+</div>
+{% endblock %}

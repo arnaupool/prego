@@ -1,0 +1,28 @@
+{# Botonera de marca de un proceso. Variables: pid, status, compact #}
+<div class="status" id="st-{{ pid }}">
+  {% if status == 'siguiendo' %}
+    <span class="tag siguiendo">⭐ Siguiendo</span>
+    <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
+      <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
+      <button class="small" title="Dejar de seguir">Dejar</button>
+    </form>
+  {% elif status == 'ignorado' %}
+    <span class="tag ignorado">🙈 Ignorado</span>
+    <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
+      <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
+      <button class="small">Deshacer</button>
+    </form>
+  {% else %}
+    {% if status == 'candidato' and not compact %}<span class="tag candidato">🔎 Candidato</span>{% endif %}
+    <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
+      <input type="hidden" name="estado" value="siguiendo"><input type="hidden" name="compact" value="{{ '1' if compact }}">
+      <button class="small primary">⭐ Seguir</button>
+    </form>
+    {% if status == 'candidato' or not compact %}
+    <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
+      <input type="hidden" name="estado" value="ignorado"><input type="hidden" name="compact" value="{{ '1' if compact }}">
+      <button class="small">Ignorar</button>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>

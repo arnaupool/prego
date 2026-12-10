@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Entrar · Pregó{% endblock %}
+{% block content %}
+<div class="login">
+  <div class="brand"><img src="/static/icon.svg" alt="">Pregó</div>
+  <div class="card">
+    {% if no_users %}
+      <div class="notice">Todavía no hay usuarios. Define la variable <code>ADMIN_PASSWORD</code> (y opcionalmente
+        <code>ADMIN_USER</code>) en el contenedor y reinícialo para crear el administrador.</div>
+    {% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="u">Usuario</label>
+      <input id="u" type="text" name="username" autocomplete="username" autofocus required>
+      <label for="p">Contraseña</label>
+      <input id="p" type="password" name="password" autocomplete="current-password" required>
+      <div class="actions"><button class="primary" style="width:100%;justify-content:center">Entrar</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Usuarios · Pregó{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Usuarios</h1><span class="muted">Todos ven los mismos correos y procesos; cada uno tiene sus filtros, seguimientos y avisos.</span></div>
+</div>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th>Usuario</th><th>Rol</th><th>Avisos</th><th>Sigue</th><th>Filtros</th><th></th></tr></thead>
+    <tbody>
+    {% for u in rows %}
+      <tr>
+        <td><b>{{ u.username }}</b>{% if u.id == user.id %} <span class="tag">tú</span>{% endif %}<div class="small muted">desde {{ u.created_at | fecha }}</div></td>
+        <td>{{ 'Admin' if u.is_admin else 'Usuario' }}</td>
+        <td class="small">{% if u.notify_telegram %}Telegram{% endif %}{% if u.notify_telegram and u.notify_email %} · {% endif %}{% if u.notify_email %}Correo{% endif %}{% if not u.notify_telegram and not u.notify_email %}<span class="muted">ninguno</span>{% endif %}
+          <div class="muted">{{ u.digest_time }}</div></td>
+        <td>{{ u.n_follow }}</td>
+        <td>{{ u.n_filters }}</td>
+        <td>
+          <details>
+            <summary class="small">Gestionar</summary>
+            <form method="post" action="/usuarios/{{ u.id }}/password" class="row" style="margin-top:.5rem">
+              <div><input type="password" name="password" placeholder="Nueva contraseña" minlength="8" autocomplete="new-password" required></div>
+              <div class="shrink"><button class="small">Cambiar</button></div>
+            </form>
+            <div class="actions" style="margin-top:.5rem">
+              <form class="inline" method="post" action="/usuarios/{{ u.id }}/admin"><button class="small">{{ 'Quitar admin' if u.is_admin else 'Hacer admin' }}</button></form>
+              {% if u.id != user.id %}
+              <form class="inline" method="post" action="/usuarios/{{ u.id }}/borrar" onsubmit="return confirm('¿Borrar a {{ u.username }} con sus filtros y seguimientos?')"><button class="small danger">Borrar</button></form>
+              {% endif %}
+            </div>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<section class="card" style="max-width:480px">
+  <h2>Nuevo usuario</h2>
+  <form method="post" action="/usuarios">
+    <label for="nu">Nombre</label><input id="nu" type="text" name="username" required autocomplete="off">
+    <label for="np">Contraseña inicial <span class="muted">— mínimo 8; la puede cambiar en sus ajustes</span></label>
+    <input id="np" type="password" name="password" minlength="8" required autocomplete="new-password">
+    <label class="check"><input type="checkbox" name="is_admin" value="1"> Administrador</label>
+    <div class="actions"><button class="primary">Crear</button></div>
+  </form>
+</section>
+{% endblock %}
