@@ -1,20 +1,21 @@
 {% extends "base.html" %}
 {% from "_macros.html" import entry_list %}
-{% block title %}{{ mail.subject }} · Pregó{% endblock %}
+{% set heading = ('DOGV núm. ' ~ mail.number ~ ' de ' ~ (mail.bulletin_date | fecha)) if mail.kind == 'dogv' else mail.subject %}
+{% block title %}{{ heading }} · Pregó{% endblock %}
 {% block content %}
 <p class="small"><a href="/correos">← Correus</a></p>
 <div class="pagehead">
-  <div><h1>{{ mail.subject }}</h1>
-    <span class="muted">{{ mail.n_items }} convocatòries · {{ 'va arribar a la bústia' if mail.source == 'imap' else 'importat' }} el {{ mail.received_at | fechahora }}</span></div>
+  <div><h1>{{ heading }}</h1>
+    <span class="muted">{{ mail.n_items }} {{ 'disposicions' if mail.kind == 'dogv' else 'convocatòries' }} · {{ 'va arribar a la bústia' if mail.source == 'imap' else 'importat' }} el {{ mail.received_at | fechahora }}</span></div>
   <div class="actions" style="margin:0">
     {% if mail.bulletin_date %}<a class="btn" href="/?dia={{ mail.bulletin_date }}">Vore'l en Inici</a>{% endif %}
     <a class="btn" href="/correos/{{ mail.id }}/eml">Descarregar .eml</a>
   </div>
 </div>
-{% if mail.status == 'vacio' %}<div class="flash err">No s'ha reconegut cap convocatòria en este correu. Si és un butlletí normal, pot ser que haja canviat la plantilla.</div>{% endif %}
+{% if mail.status == 'vacio' %}<div class="flash err">No s'ha reconegut cap publicació en este correu. Si és un butlletí normal, pot ser que haja canviat la plantilla.</div>{% endif %}
 <div class="card">
-  <h2>Convocatòries</h2>
-  {{ entry_list(items) }}
+  <h2>{{ 'Disposicions' if mail.kind == 'dogv' else 'Convocatòries' }}</h2>
+  {{ entry_list(items, by_organ=(mail.kind == 'dogv')) }}
 </div>
 <details class="card">
   <summary>Vore el correu original</summary>

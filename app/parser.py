@@ -19,6 +19,8 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
+from . import dogv
+
 BASE_URL = "https://sede.gva.es/"
 SUBJECT_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 
@@ -38,6 +40,7 @@ class Item:
     provincia: str       # solo en entidades locales
     organo: str          # conselleria, ayuntamiento, universidad, organismo…
     position: int        # orden dentro del boletín
+    source: str = "prop"  # «prop» o «dogv» (disposiciones del DOGV: kind «dogv», ext_id = signatura)
 
 
 @dataclass
@@ -49,6 +52,8 @@ class Bulletin:
     html: str
     items: list[Item] = field(default_factory=list)
     unknown_links: int = 0   # enlaces de convocatorias que no se han sabido leer
+    kind: str = "prop"       # «prop» (Butlletí de novetats PROP) o «dogv» (alerta del Portal del DOGV)
+    number: str = ""         # número del DOGV
 
 
 def clean(text: str) -> str:
@@ -95,6 +100,13 @@ def parse_eml(raw: bytes) -> Bulletin:
     if bdate is None and sent_at is not None:
         bdate = sent_at.date()
     html = html_from_message(msg)
+    if dogv.is_dogv(subject, str(msg.get("From", ""))):
+        number, ddate = dogv.subject_info(subject)
+        b = Bulletin(message_id=message_id, subject=subject, bulletin_date=ddate or (sent_at.date() if sent_at else None),
+                     sent_at=sent_at, html=html, kind="dogv", number=number)
+        found, b.unknown_links = dogv.parse_html(html)
+        b.items = [Item(**d, position=i, source="dogv") for i, d in enumerate(found)]
+        return b
     b = Bulletin(message_id=message_id, subject=subject, bulletin_date=bdate, sent_at=sent_at, html=html)
     b.items, b.unknown_links = parse_html(html)
     return b
@@ -176,7 +188,8 @@ def parse_html(html: str) -> tuple[list[Item], int]:
 
 def looks_like_bulletin(subject: str, sender: str = "") -> bool:
     s = subject.lower()
-    return "novetats prop" in s or "novedades prop" in s or "subscripcion_prop@gva.es" in sender.lower()
+    return ("novetats prop" in s or "novedades prop" in s or "subscripcion_prop@gva.es" in sender.lower()
+            or dogv.is_dogv(subject, sender))
 
 
 __all__ = ["Bulletin", "Item", "parse_eml", "parse_html", "looks_like_bulletin", "clean", "NavigableString"]

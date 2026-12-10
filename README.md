@@ -51,6 +51,14 @@ Pregó solo **lee** el buzón: no marca nada como leído ni borra correos. Si el
 
 Vale cualquier otro buzón con IMAP (por ejemplo, uno de tu dominio).
 
+#### Opcional: alertas del DOGV
+
+Pregó también lee las **alertas del Portal del DOGV** (`portal_dogv@gva.es`), por ejemplo una alerta de la sección *II. Autoritats i personal — A) Ofertes d'ocupació pública, oposicions i concursos*. Para que lleguen al mismo buzón, pon su dirección en tu cuenta del DOGV o reenvíalas con un filtro `from:portal_dogv@gva.es`.
+
+- Cuando una disposición cita una convocatoria de la Generalitat que también está en el PROP (mismo tipo y número, mismo órgano y, si los dos lo llevan, mismo código de cuerpo, como `Convocatòria 42/26` y `A2-04-03`), se añade a la ficha de ese proceso y quien lo sigue la recibe en su resumen. Funciona también si el DOGV llega antes que el PROP.
+- Las demás (universidades, ayuntamientos, consorcios…) quedan como disposiciones del DOGV: se filtran como el resto (en el filtro, «Què» → *Disposicions del DOGV*) y avisan una sola vez.
+- En **Inici**, cada día muestra el boletín PROP y, debajo, el DOGV.
+
 ### 2. Configuración de administrador
 
 En **Configuració**, las pestañas de *Administració*:

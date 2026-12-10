@@ -22,7 +22,8 @@
     <label>Què</label>
     <label class="check"><input type="checkbox" name="kinds" value="emp" {{ 'checked' if 'emp' in rule.kinds }}> Ocupació pública</label>
     <label class="check"><input type="checkbox" name="kinds" value="proc" {{ 'checked' if 'proc' in rule.kinds }}> Procediments i tràmits</label>
-    <p class="small muted">Cap marcat = els dos.</p>
+    <label class="check"><input type="checkbox" name="kinds" value="dogv" {{ 'checked' if 'dogv' in rule.kinds }}> Disposicions del DOGV <span class="muted small">(les que no són de cap procés del PROP)</span></label>
+    <p class="small muted">Cap marcat = tot. Les disposicions del DOGV d'un procés del PROP compten com a ocupació pública.</p>
 
     <details {{ 'open' if rule.ambitos or rule.tipos or rule.provincias or rule.organo or rule.fase }}>
       <summary>Més criteris</summary>

@@ -28,27 +28,34 @@
 {% if note %}<div class="notice">{{ note }}</div>{% endif %}
 
 <div class="split">
-<div class="card">
-  <div class="pagehead" style="margin-bottom:.4rem">
-    <div class="muted small">
-      {{ total }} convocatòries ·
-      {% for m in mails %}<a href="/correos/{{ m.id }}">vore el correu</a>{% if not loop.last %} · {% endif %}{% endfor %}
-    </div>
+<div>
+  <div class="pagehead viewbar">
+    <div class="muted small">{{ total }} publicacions este dia</div>
     <div class="seg">
       {% for key, label in views.items() %}
         <a href="/?dia={{ current }}&ver={{ key }}" class="{{ 'on' if ver == key }}">{{ label }}</a>
       {% endfor %}
     </div>
   </div>
-  {% if items %}
-    {{ entry_list(items) }}
-  {% else %}
-    <div class="empty">
-      {% if ver == 'filtres' %}Este dia no hi ha res que encaixe amb els teus filtres.
-      {% elif ver == 'seguint' %}Este dia no hi ha novetats dels processos que segueixes.
-      {% else %}Este butlletí no té convocatòries.{% endif %}
+  {% for m, its in sections %}
+  <section class="card">
+    <div class="pagehead" style="margin-bottom:.4rem">
+      <h2 style="margin:0">
+        {% if m.kind == 'dogv' %}<span class="tag src-dogv">DOGV</span> Núm. {{ m.number }}{% else %}<span class="tag src-prop">PROP</span> Butlletí de novetats{% endif %}
+      </h2>
+      <div class="muted small">{{ m.n_items }} {{ 'disposicions' if m.kind == 'dogv' else 'convocatòries' }} · <a href="/correos/{{ m.id }}">vore el correu</a></div>
     </div>
-  {% endif %}
+    {% if its %}
+      {{ entry_list(its, by_organ=(m.kind == 'dogv')) }}
+    {% else %}
+      <div class="empty">
+        {% if ver == 'filtres' %}Res no encaixa amb els teus filtres.
+        {% elif ver == 'seguint' %}Res dels processos que segueixes.
+        {% else %}Sense publicacions.{% endif %}
+      </div>
+    {% endif %}
+  </section>
+  {% endfor %}
 </div>
 <aside class="card">
   <h2>Últimes fases del que segueixes</h2>

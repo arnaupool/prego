@@ -4,7 +4,8 @@ Una regla (JSON en filters.rule) tiene estos campos; los vacíos no restringen n
 
 - terms:      líneas de palabras. Coincide si ALGUNA línea tiene TODAS sus palabras en el título o el órgano.
 - exclude:    líneas de palabras. Si ALGUNA línea encaja (mismas reglas), el filtro no coincide.
-- kinds:      ["emp"] ocupación pública, ["proc"] procedimientos, vacío = ambos.
+- kinds:      ["emp"] ocupación pública, ["proc"] procedimientos, ["dogv"] disposiciones del DOGV sin
+              proceso del PROP; vacío = todos.
 - ambitos, tipos, provincias: valores exactos tal como salen en el boletín (cualquiera de ellos).
 - organo:     líneas; el órgano debe contener alguna.
 - fase:       líneas; la fase debe contener alguna (p. ej. «obertura de termini»).
@@ -19,6 +20,7 @@ import re
 import unicodedata
 from typing import Any, Mapping
 
+KINDS = {"emp": "ocupació", "proc": "tràmits", "dogv": "DOGV"}
 FIELDS_LIST = ("terms", "exclude", "kinds", "ambitos", "tipos", "provincias", "organo", "fase")
 
 
@@ -37,7 +39,7 @@ def _lines(value: Any) -> list[str]:
 
 def clean_rule(raw: Mapping[str, Any]) -> dict[str, list[str]]:
     rule = {k: _lines(raw.get(k)) for k in FIELDS_LIST}
-    rule["kinds"] = [k for k in rule["kinds"] if k in ("emp", "proc")]
+    rule["kinds"] = [k for k in rule["kinds"] if k in KINDS]
     return rule
 
 
@@ -92,8 +94,7 @@ def describe(rule: Mapping[str, list[str]]) -> str:
     if rule.get("exclude"):
         parts.append("sense: " + " | ".join(rule["exclude"]))
     if rule.get("kinds"):
-        parts.append({"emp": "ocupació", "proc": "tràmits"}.get(rule["kinds"][0], "") if len(rule["kinds"]) == 1
-                     else "ocupació i tràmits")
+        parts.append(" i ".join(KINDS[k] for k in KINDS if k in rule["kinds"]))
     for key, label in (("ambitos", "àmbit"), ("tipos", "tipus"), ("provincias", "província"),
                        ("organo", "òrgan"), ("fase", "fase")):
         if rule.get(key):

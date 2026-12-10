@@ -176,10 +176,32 @@ def catalog_values() -> dict[str, list[dict]]:
 
 def entry_rows(uid: int, where: str, params: tuple) -> list:
     return db.all(
-        "SELECT e.*, p.kind, p.organo, p.ambito, p.tipo, p.provincia, p.bloque, p.id AS pid, up.status"
-        " FROM entries e JOIN processes p ON p.id = e.process_id JOIN emails m ON m.id = e.email_id"
+        "SELECT e.*, p.kind, p.title AS ptitle, p.organo, p.ambito, p.tipo, p.provincia, p.bloque, p.id AS pid,"
+        " up.status, m.kind AS mkind FROM entries e JOIN processes p ON p.id = e.process_id"
+        " JOIN emails m ON m.id = e.email_id"
         " LEFT JOIN user_process up ON up.process_id = p.id AND up.user_id = ?"
         f" WHERE {where} ORDER BY e.email_id, e.position", (uid, *params))
+
+
+def merge_dogv(items: list) -> list:
+    """Una disposició del DOGV que cita dos processos del PROP es mostra una sola vegada, amb els dos."""
+    out: list = []
+    seen: dict[tuple, int] = {}
+    for r, hits in items:
+        if r["source"] == "dogv" and r["kind"] != "dogv":
+            key = (r["email_id"], r["etapa"])
+            if key in seen:
+                d, h = out[seen[key]]
+                d["also"].append({"pid": r["pid"], "ptitle": r["ptitle"]})
+                h.extend(x for x in hits if x not in h)
+                continue
+            seen[key] = len(out)
+            d = dict(r)
+            d["also"] = [{"pid": r["pid"], "ptitle": r["ptitle"]}]
+            out.append((d, list(hits)))
+        else:
+            out.append((r, hits))
+    return out
 
 
 # ------------------------------------------------------------------ inici: butlletí per dies
@@ -209,13 +231,16 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
         prev_day = days[i - 1] if i > 0 else None
         next_day = days[i + 1] if i + 1 < len(days) else None
         rows = entry_rows(uid, "m.bulletin_date = ?", (current,))
-        total = len(rows)
-        items = [(r, matching_filters(rules, r)) for r in rows]
+        items = merge_dogv([(r, matching_filters(rules, r)) for r in rows])
+        total = len(items)
         if ver == "filtres":
             items = [(r, h) for r, h in items if h]
         elif ver == "seguint":
             items = [(r, h) for r, h in items if r["status"] == "siguiendo"]
-    mails = db.all("SELECT id, subject FROM emails WHERE bulletin_date = ? ORDER BY id", (current,)) if current else []
+    mails = db.all("SELECT id, subject, kind, number, n_items FROM emails WHERE bulletin_date = ?"
+                   " ORDER BY kind DESC, id", (current,)) if current else []
+    # un bloc per correu del dia: primer el butlletí PROP i després el DOGV
+    sections = [(m, [(r, h) for r, h in items if r["email_id"] == m["id"]]) for m in mails]
     counts = {r["status"]: r["n"] for r in db.all(
         "SELECT status, COUNT(*) AS n FROM user_process WHERE user_id = ? GROUP BY status", (uid,))}
     pend = db.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND sent_at IS NULL", (uid,))["n"]
@@ -225,7 +250,7 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
         " ORDER BY e.bulletin_date DESC, e.position LIMIT 15", (uid,))
     return page(request, "inicio.html", "inicio", followed=followed, current=current, prev_day=prev_day, next_day=next_day,
                 first_day=days[0] if days else None, last_day=days[-1] if days else None, note=note,
-                items=items, total=total, ver=ver if ver in VIEWS else "tots", views=VIEWS, mails=mails,
+                items=items, total=total, ver=ver if ver in VIEWS else "tots", views=VIEWS, sections=sections,
                 counts=counts, pending=pend, has_filters=bool(rules), imap_ok=imap_client.configured())
 
 
@@ -240,7 +265,7 @@ async def processes(request: Request, estado: str = "siguiendo", q: str = "", ti
         params.append(estado)
     elif estado == "sin":
         where.append("up.status IS NULL")
-    if tipo in ("emp", "proc"):
+    if tipo in filters.KINDS:
         where.append("p.kind = ?")
         params.append(tipo)
     sql = ("SELECT p.*, up.status FROM processes p LEFT JOIN user_process up ON up.process_id = p.id"
@@ -314,7 +339,8 @@ async def email_detail(request: Request, eid: int):
         raise HTTPException(404, "No existeix eixe correu")
     rules = user_rules(uid)
     rows = entry_rows(uid, "e.email_id = ?", (eid,))
-    return page(request, "correo.html", "correos", mail=mail, items=[(r, matching_filters(rules, r)) for r in rows])
+    return page(request, "correo.html", "correos", mail=mail,
+                items=merge_dogv([(r, matching_filters(rules, r)) for r in rows]))
 
 
 def _mail_file(eid: int) -> Path:

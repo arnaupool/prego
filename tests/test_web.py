@@ -73,8 +73,14 @@ def test_home_by_day():
     assert f'value="{days[-1]}"' in r.text and f"?dia={days[-2]}" in r.text
     r = c.get(f"/?dia={days[0]}")
     assert f'value="{days[0]}"' in r.text and f"?dia={days[1]}" in r.text
-    r = c.get("/?dia=2026-12-09")  # sense butlletí: es mostra l'anterior
-    assert "no hi ha butlletí" in r.text and 'value="2026-12-08"' in r.text
+    r = c.get("/?dia=2026-12-05")  # dissabte, sense butlletí: es mostra l'anterior (DOGV del 04/12)
+    assert "no hi ha butlletí" in r.text and 'value="2026-12-04"' in r.text and "Núm. 10508" in r.text
+    r = c.get("/?dia=2026-12-10")  # el mateix dia: un bloc per al PROP i un altre per al DOGV, si n'hi ha
+    assert "Butlletí de novetats" in r.text
+    mail = db.one("SELECT id FROM emails WHERE kind = 'dogv' ORDER BY bulletin_date LIMIT 1")
+    r = c.get(f"/correos/{mail['id']}")
+    assert r.status_code == 200 and "<h1>DOGV núm. 10508 de 04/12/2026</h1>" in r.text
+    assert c.get("/procesos?estado=todos&tipo=dogv").status_code == 200
     r = c.get(f"/?dia={days[-1]}&ver=seguint")
     assert r.status_code == 200
     assert "<option" in c.get("/filtros/nuevo").text

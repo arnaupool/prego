@@ -108,8 +108,8 @@ def chunks(blocks: list[str], limit: int = TG_LIMIT) -> list[str]:
 
 def pending(user_id: int) -> list:
     return db.all(
-        "SELECT n.id AS nid, n.reason, n.late, n.filter_id, e.title, e.fase, e.fase_detalle, e.url,"
-        " e.bulletin_date, p.id AS pid, p.kind, p.organo, p.provincia, p.tipo, p.ambito,"
+        "SELECT n.id AS nid, n.reason, n.late, n.filter_id, e.title, e.fase, e.fase_detalle, e.url, e.source,"
+        " e.bulletin_date, p.id AS pid, p.kind, p.title AS ptitle, p.organo, p.provincia, p.tipo, p.ambito,"
         " up.status, f.name AS filter_name"
         " FROM notifications n JOIN entries e ON e.id = n.entry_id JOIN processes p ON p.id = e.process_id"
         " LEFT JOIN user_process up ON up.user_id = n.user_id AND up.process_id = p.id"
@@ -122,13 +122,32 @@ def _where(r) -> str:
     return " · ".join(x for x in (r["organo"], r["provincia"]) if x)
 
 
+def _linked_dogv(r) -> bool:
+    """Disposició del DOGV relacionada amb un procés del PROP."""
+    return r["source"] == "dogv" and r["kind"] != "dogv"
+
+
+def _headline(r) -> tuple[str, str]:
+    """(títol, text de la disposició): una disposició relacionada es presenta amb el títol del procés."""
+    if _linked_dogv(r):
+        return r["ptitle"], r["title"]
+    return r["title"], ""
+
+
+def _link_label(r) -> str:
+    return "DOGV" if r["source"] == "dogv" else "Seu"
+
+
 def _tg_entry(r) -> str:
     late = f" <i>(butlletí del {fmt_date(r['bulletin_date'])})</i>" if r["late"] else ""
-    lines = [f"<b>{html.escape(r['title'])}</b>{late}"]
+    title, doc = _headline(r)
+    lines = [f"<b>{html.escape(title)}</b>{late}"]
     if _where(r):
         lines.append(html.escape(_where(r)))
     lines.append(f"➡️ {html.escape(r['fase'] or 'Novetat')}")
-    links = [f'<a href="{html.escape(r["url"])}">Seu</a>']
+    if doc:
+        lines.append(f"📰 {html.escape(doc)}")
+    links = [f'<a href="{html.escape(r["url"])}">{_link_label(r)}</a>']
     if process_link(r["pid"]):
         links.append(f'<a href="{html.escape(process_link(r["pid"]))}">Pregó</a>')
     lines.append(" · ".join(links))
@@ -159,7 +178,7 @@ def send_digest_telegram(user, rows: list) -> None:
     if not cands:
         return
     if len(cands) > MAX_CANDIDATE_MSGS:
-        blocks = [f"🔎 <b>{len(cands)} processos nous encaixen amb els teus filtres</b>"]
+        blocks = [f"🔎 <b>{len(cands)} coincidències noves amb els teus filtres</b>"]
         blocks += [_tg_entry(rs[-1]) for rs in cands.values()]
         if public_url():
             blocks.append(f'Tria quins vols seguir en <a href="{public_url()}/procesos?estado=candidato">Pregó</a>.')
@@ -167,7 +186,7 @@ def send_digest_telegram(user, rows: list) -> None:
             send_telegram(chat, text)
         return
     n = len(cands)
-    head = "1 procés nou encaixa" if n == 1 else f"{n} processos nous encaixen"
+    head = "1 coincidència nova" if n == 1 else f"{n} coincidències noves"
     send_telegram(chat, f"🔎 <b>{head} amb els teus filtres</b>")
     for pid, rs in cands.items():
         text = "\n\n".join(_tg_entry(r) for r in rs)
@@ -180,18 +199,21 @@ def send_digest_telegram(user, rows: list) -> None:
 
 def _mail_entry(r) -> str:
     late = f' <span style="color:#888">(butlletí del {fmt_date(r["bulletin_date"])})</span>' if r["late"] else ""
-    links = [f'<a href="{html.escape(r["url"])}">Vore-ho en la seu</a>']
+    title, doc = _headline(r)
+    links = [f'<a href="{html.escape(r["url"])}">{"Vore-ho en el DOGV" if r["source"] == "dogv" else "Vore-ho en la seu"}</a>']
     if process_link(r["pid"]):
         label = "Seguir o ignorar en Pregó" if r["reason"] == "candidato" else "Vore-ho en Pregó"
         links.append(f'<a href="{html.escape(process_link(r["pid"]))}">{label}</a>')
     where = f'<div style="color:#555">{html.escape(_where(r))}</div>' if _where(r) else ""
-    return (f'<li style="margin-bottom:12px"><b>{html.escape(r["title"])}</b>{late}{where}'
-            f'<div>➡️ {html.escape(r["fase"] or "Novetat")}</div><div>{" · ".join(links)}</div></li>')
+    doc_html = f'<div style="color:#555">📰 {html.escape(doc)}</div>' if doc else ""
+    return (f'<li style="margin-bottom:12px"><b>{html.escape(title)}</b>{late}{where}'
+            f'<div>➡️ {html.escape(r["fase"] or "Novetat")}</div>{doc_html}<div>{" · ".join(links)}</div></li>')
 
 
 def _text_entry(r) -> str:
-    parts = [f"- {r['title']}", f"  {_where(r)}" if _where(r) else "", f"  Fase: {r['fase'] or 'Novetat'}",
-             f"  {r['url']}"]
+    title, doc = _headline(r)
+    parts = [f"- {title}", f"  {_where(r)}" if _where(r) else "", f"  Fase: {r['fase'] or 'Novetat'}",
+             f"  {doc}" if doc else "", f"  {r['url']}"]
     return "\n".join(p for p in parts if p)
 
 

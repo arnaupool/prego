@@ -1,8 +1,9 @@
-{% macro entry_list(items) %}
-{# items: llista de (fila, filtres_que_encaixen) d'un butlletí, en el seu orde #}
+{% macro entry_list(items, by_organ=False) %}
+{# items: llista de (fila, filtres_que_encaixen) d'un butlletí, en el seu orde.
+   by_organ: agrupa per òrgan (DOGV) en compte de per àmbit (PROP) #}
 {% set ns = namespace(group='') %}
 {% for r, hits in items %}
-  {% set group = r.ambito or r.bloque %}
+  {% set group = r.organo if by_organ else (r.ambito or r.bloque) %}
   {% if group != ns.group %}
     <div class="group-title">{{ group }}</div>
     {% set ns.group = group %}
@@ -10,13 +11,18 @@
   <div class="item {{ 'hl' if hits or r.status == 'siguiendo' }}">
     <div class="body">
       <div class="title"><a href="/procesos/{{ r.pid }}">{{ r.title }}</a></div>
+      {% if r.source == 'dogv' and r.kind != 'dogv' %}
+        <div class="meta linked">↳ {{ 'Processos' if r.also | length > 1 else 'Procés' }} del PROP:
+          {% for p in r.also %}<a href="/procesos/{{ p.pid }}">{{ p.ptitle }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+      {% elif not by_organ %}
       <div class="meta">
         {{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
       </div>
+      {% endif %}
       <div>
         <span class="tag fase">{{ r.fase or 'Novetat' }}</span>
         {% for h in hits %}<span class="tag filtro">🏷 {{ h }}</span> {% endfor %}
-        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">Seu ↗</a>
+        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">{{ 'DOGV' if r.source == 'dogv' else 'Seu' }} ↗</a>
       </div>
     </div>
     <div class="side">

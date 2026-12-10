@@ -45,12 +45,14 @@ CREATE TABLE IF NOT EXISTS emails (
     n_items INTEGER NOT NULL DEFAULT 0,
     unknown_links INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,              -- ok | vacio | error
-    error TEXT
+    error TEXT,
+    kind TEXT NOT NULL DEFAULT 'prop', -- prop (Butlletí PROP) | dogv (alerta del Portal del DOGV)
+    number TEXT NOT NULL DEFAULT ''    -- número del DOGV
 );
 
 CREATE TABLE IF NOT EXISTS processes (
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL,                -- emp | proc
+    kind TEXT NOT NULL,                -- emp | proc | dogv (disposició sense procés del PROP)
     ext_id TEXT NOT NULL,
     title TEXT NOT NULL,
     bloque TEXT NOT NULL DEFAULT '',
@@ -76,6 +78,7 @@ CREATE TABLE IF NOT EXISTS entries (
     fase TEXT NOT NULL DEFAULT '',
     fase_detalle TEXT NOT NULL DEFAULT '',
     position INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'prop', -- prop | dogv (disposició del DOGV, encara que siga d'un procés del PROP)
     UNIQUE (email_id, position)
 );
 CREATE INDEX IF NOT EXISTS entries_process ON entries(process_id);
@@ -146,6 +149,22 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+MIGRATIONS = {  # columnes afegides després de la primera versió
+    "emails": {"kind": "TEXT NOT NULL DEFAULT 'prop'", "number": "TEXT NOT NULL DEFAULT ''"},
+    "entries": {"source": "TEXT NOT NULL DEFAULT 'prop'"},
+}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, cols in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if not have:
+            continue  # taula nova: la crea l'esquema
+        for col, decl in cols.items():
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
 def init() -> None:
     global _initialized
     with _lock:
@@ -153,6 +172,7 @@ def init() -> None:
             return
         conn = _connect()
         conn.execute("PRAGMA journal_mode = WAL")
+        _migrate(conn)
         conn.executescript(SCHEMA)
         # Omple el catàleg amb el que ja hi haja (bases de dades d'abans del catàleg)
         for field in CATALOG_FIELDS:

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from . import db, filters
 from .config import EMAILS_DIR
+from . import dogv
 from .parser import Bulletin, Item, looks_like_bulletin, parse_eml
 
 log = logging.getLogger("prego.ingest")
@@ -49,23 +50,28 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
     with db.tx() as c:
         cur = c.execute(
             "INSERT INTO emails(message_id, subject, bulletin_date, sent_at, received_at, source, raw_file,"
-            " n_items, unknown_links, status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            " n_items, unknown_links, status, kind, number) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (mid, b.subject, b.bulletin_date.isoformat() if b.bulletin_date else None,
              b.sent_at.isoformat() if b.sent_at else None, db.now(), source, raw_file,
-             len(b.items), b.unknown_links, status))
+             len(b.items), b.unknown_links, status, b.kind, b.number))
         email_id = cur.lastrowid
         new_values = _store_items(c, email_id, b)
         n_notif = _queue_notifications(c, email_id, late) if notify else 0
 
     from . import notify as notify_mod  # import tardà: evita el cicle
     if status == "vacio":
-        msg = (f"El butlletí «{b.subject}» no té cap convocatòria reconeixible. "
+        what = "disposició" if b.kind == "dogv" else "convocatòria"
+        msg = (f"El correu «{b.subject}» no té cap {what} reconeixible. "
                "Pot ser que la GVA haja canviat la plantilla.")
         db.event("error", msg)
         notify_mod.alert_admins(msg)
     else:
         origin = "bústia" if source == "imap" else "importat"
-        db.event("info", f"{b.subject}: {len(b.items)} convocatòries ({origin})"
+        label = f"DOGV núm. {b.number}" if b.kind == "dogv" else b.subject
+        what = "disposicions" if b.kind == "dogv" else "convocatòries"
+        linked = sum(1 for it in b.items if it.kind != "dogv") if b.kind == "dogv" else 0
+        db.event("info", f"{label}: {len(b.items)} {what} ({origin})"
+                 + (f", {linked} relacionades amb processos del PROP" if linked else "")
                  + (f", {n_notif} avisos en cua" if n_notif else ""))
     if new_values and notify:
         names = {"ambito": "àmbit", "tipo": "tipus de procés", "provincia": "província"}
@@ -84,6 +90,8 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tupl
     touched: dict[int, Item] = {}
     new_values: list[tuple[str, str]] = []
     known_fields = {r["field"] for r in c.execute("SELECT DISTINCT field FROM catalog").fetchall()}
+    if b.kind == "dogv":
+        return _store_dogv(c, email_id, b, bdate)
     for it in b.items:
         for field in db.CATALOG_FIELDS:
             value = getattr(it, field)
@@ -104,6 +112,8 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tupl
                 "INSERT INTO processes(kind, ext_id, title, bloque, ambito, tipo, provincia, organo)"
                 " VALUES(?,?,?,?,?,?,?,?)",
                 (it.kind, it.ext_id, it.title, it.bloque, it.ambito, it.tipo, it.provincia, it.organo)).lastrowid
+            if it.kind == "emp":
+                _adopt_dogv(c, pid, it)
         c.execute(
             "INSERT INTO entries(process_id, email_id, bulletin_date, etapa, title, url, fase, fase_detalle,"
             " position) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -115,18 +125,79 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tupl
 
 
 def _refresh_process(c: sqlite3.Connection, pid: int, it: Item, bdate: str | None) -> None:
-    """Fechas y última fase a partir de todas sus apariciones; el contexto, del boletín más reciente."""
-    latest = c.execute(
-        "SELECT e.*, m.bulletin_date AS bd FROM entries e JOIN emails m ON m.id = e.email_id"
-        " WHERE e.process_id = ? ORDER BY m.bulletin_date DESC, e.email_id DESC, e.position DESC LIMIT 1",
-        (pid,)).fetchone()
+    """Dates i última fase a partir de totes les aparicions; el títol, l'enllaç i el context, de l'última
+    aparició de la seua font (una disposició del DOGV relacionada no canvia el títol d'un procés del PROP)."""
+    kind = c.execute("SELECT kind FROM processes WHERE id = ?", (pid,)).fetchone()["kind"]
+    own = "dogv" if kind == "dogv" else "prop"
+    order = " ORDER BY m.bulletin_date DESC, e.email_id DESC, e.position DESC LIMIT 1"
+    base = "SELECT e.* FROM entries e JOIN emails m ON m.id = e.email_id WHERE e.process_id = ?"
+    latest = c.execute(base + order, (pid,)).fetchone()
+    latest_own = c.execute(base + " AND e.source = ?" + order, (pid, own)).fetchone() or latest
     span = c.execute("SELECT MIN(bulletin_date) AS a, MAX(bulletin_date) AS b FROM entries WHERE process_id = ?",
                      (pid,)).fetchone()
     c.execute("UPDATE processes SET first_date = ?, last_date = ?, last_fase = ?, last_url = ?, title = ? WHERE id = ?",
-              (span["a"], span["b"], latest["fase"], latest["url"], latest["title"], pid))
-    if bdate and bdate >= (span["b"] or ""):
+              (span["a"], span["b"], latest["fase"], latest_own["url"], latest_own["title"], pid))
+    own_last = c.execute("SELECT MAX(bulletin_date) AS d FROM entries WHERE process_id = ? AND source = ?",
+                         (pid, own)).fetchone()["d"]
+    if it.source == own and bdate and bdate >= (own_last or ""):
         c.execute("UPDATE processes SET bloque = ?, ambito = ?, tipo = ?, provincia = ?, organo = ? WHERE id = ?",
                   (it.bloque, it.ambito, it.tipo, it.provincia, it.organo, pid))
+
+
+# ------------------------------------------------------------------ DOGV
+
+def _store_dogv(c: sqlite3.Connection, email_id: int, b: Bulletin, bdate: str | None) -> list:
+    """Cada disposició va als processos del PROP amb què es relaciona; si no n'hi ha cap, queda com a
+    procés «dogv» propi. Les posicions van de 10 en 10 perquè una disposició pot citar dos processos."""
+    candidates = c.execute("SELECT id, title, organo FROM processes WHERE kind = 'emp'").fetchall()
+    touched: dict[int, Item] = {}
+    for it in b.items:
+        targets = [p["id"] for p in candidates if dogv.related(it.title, it.organo, p["title"], p["organo"])]
+        if targets:
+            it.kind = "emp"   # informa el registre: s'ha relacionat
+        else:
+            row = c.execute("SELECT id FROM processes WHERE kind = 'dogv' AND ext_id = ?", (it.ext_id,)).fetchone()
+            targets = [row["id"] if row else c.execute(
+                "INSERT INTO processes(kind, ext_id, title, bloque, organo) VALUES('dogv',?,?,?,?)",
+                (it.ext_id, it.title, it.bloque, it.organo)).lastrowid]
+        for j, pid in enumerate(targets):
+            c.execute(
+                "INSERT INTO entries(process_id, email_id, bulletin_date, etapa, title, url, fase, fase_detalle,"
+                " position, source) VALUES(?,?,?,?,?,?,?,?,?,'dogv')",
+                (pid, email_id, bdate, it.ext_id, it.title, it.url, it.fase, it.fase_detalle, it.position * 10 + j))
+            touched[pid] = it
+    for pid, it in touched.items():
+        _refresh_process(c, pid, it, bdate)
+    return []
+
+
+def _adopt_dogv(c: sqlite3.Connection, pid: int, it: Item) -> None:
+    """Un procés nou del PROP es queda les disposicions del DOGV que el citaven i que havien arribat abans:
+    les que estaven soltes s'hi mouen; les que ja anaven amb un altre procés (cita de dos) s'hi copien."""
+    rows = c.execute(
+        "SELECT e.id, e.email_id, e.etapa, e.title, p.id AS old_pid, p.kind AS pkind, p.organo AS porg"
+        " FROM entries e JOIN processes p ON p.id = e.process_id"
+        " WHERE e.source = 'dogv' AND e.process_id != ? ORDER BY e.id", (pid,)).fetchall()
+    seen: set[tuple[int, str]] = set()
+    for r in rows:
+        key = (r["email_id"], r["etapa"])
+        if key in seen or not dogv.related(r["title"], r["porg"], it.title, it.organo):
+            continue
+        seen.add(key)
+        if r["pkind"] == "dogv":
+            c.execute("UPDATE entries SET process_id = ? WHERE process_id = ?", (pid, r["old_pid"]))
+            for up in c.execute("SELECT user_id FROM user_process WHERE process_id = ?", (r["old_pid"],)).fetchall():
+                if not c.execute("SELECT 1 FROM user_process WHERE user_id = ? AND process_id = ?",
+                                 (up["user_id"], pid)).fetchone():
+                    c.execute("UPDATE user_process SET process_id = ? WHERE user_id = ? AND process_id = ?",
+                              (pid, up["user_id"], r["old_pid"]))
+            c.execute("DELETE FROM processes WHERE id = ?", (r["old_pid"],))
+        else:
+            pos = c.execute("SELECT MAX(position) AS m FROM entries WHERE email_id = ?", (r["email_id"],)).fetchone()["m"]
+            c.execute(
+                "INSERT INTO entries(process_id, email_id, bulletin_date, etapa, title, url, fase, fase_detalle,"
+                " position, source) SELECT ?, email_id, bulletin_date, etapa, title, url, fase, fase_detalle, ?, source"
+                " FROM entries WHERE id = ?", (pid, (pos or 0) + 1, r["id"]))
 
 
 def item_for_filter(row: sqlite3.Row | dict) -> dict:
@@ -185,8 +256,8 @@ def reparse_all() -> int:
         with db.tx() as c:
             c.execute("DELETE FROM entries WHERE email_id = ?", (r["id"],))
             _store_items(c, r["id"], b)
-            c.execute("UPDATE emails SET n_items = ?, unknown_links = ?, status = ? WHERE id = ?",
-                      (len(b.items), b.unknown_links, "ok" if b.items else "vacio", r["id"]))
+            c.execute("UPDATE emails SET n_items = ?, unknown_links = ?, status = ?, kind = ?, number = ? WHERE id = ?",
+                      (len(b.items), b.unknown_links, "ok" if b.items else "vacio", b.kind, b.number, r["id"]))
     with db.tx() as c:
         c.execute("DELETE FROM processes WHERE id NOT IN (SELECT DISTINCT process_id FROM entries)")
     db.event("info", f"S'han reanalitzat {len(rows)} butlletins")

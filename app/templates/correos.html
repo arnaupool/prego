@@ -7,11 +7,12 @@
 </div>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th>Butlletí</th><th>Convocatòries</th><th>Teues</th><th>Origen</th><th>Rebut</th></tr></thead>
+    <thead><tr><th>Butlletí</th><th>Publicacions</th><th>Teues</th><th>Origen</th><th>Rebut</th></tr></thead>
     <tbody>
     {% for m in rows %}
       <tr>
-        <td><a href="/correos/{{ m.id }}">{{ m.subject }}</a>
+        <td><span class="tag {{ 'src-dogv' if m.kind == 'dogv' else 'src-prop' }}">{{ 'DOGV' if m.kind == 'dogv' else 'PROP' }}</span>
+          <a href="/correos/{{ m.id }}">{% if m.kind == 'dogv' %}DOGV núm. {{ m.number }} de {{ m.bulletin_date | fecha }}{% else %}{{ m.subject }}{% endif %}</a>
           {% if m.status == 'vacio' %}<span class="tag err">sense convocatòries</span>{% endif %}
           {% if m.unknown_links %}<span class="tag err">{{ m.unknown_links }} sense llegir</span>{% endif %}</td>
         <td>{{ m.n_items }}</td>
@@ -25,6 +26,6 @@
     </tbody>
   </table>
 </div>
-<p class="muted small">{{ total }} butlletins · «Teues» = convocatòries que segueixes o que són candidates.</p>
+<p class="muted small">{{ total }} correus · «Teues» = publicacions de processos que segueixes o que són candidats.</p>
 {{ pager(p, pages, '/correos?') }}
 {% endblock %}

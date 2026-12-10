@@ -3,7 +3,7 @@
 {% block title %}Processos · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Processos</h1><span class="muted">Cada convocatòria o tràmit, amb totes les fases que han eixit als butlletins.</span></div>
+  <div><h1>Processos</h1><span class="muted">Cada convocatòria o tràmit del PROP, amb totes les fases que han eixit, i les disposicions del DOGV que no són de cap procés del PROP.</span></div>
 </div>
 <div class="tabs">
   {% for key, label in [('siguiendo', '📌 Seguint'), ('candidato', '🔎 Candidats'), ('todos', 'Tots'), ('sin', 'Sense marcar'), ('ignorado', '🙈 Ignorats')] %}
@@ -14,9 +14,10 @@
   <input type="hidden" name="estado" value="{{ estado }}">
   <div><input type="search" name="q" value="{{ q }}" placeholder="Busca en el títol, l'òrgan, la província o l'id…"></div>
   <div class="shrink"><select name="tipo">
-    <option value="">Ocupació i tràmits</option>
+    <option value="">Tot</option>
     <option value="emp" {{ 'selected' if tipo == 'emp' }}>Només ocupació pública</option>
     <option value="proc" {{ 'selected' if tipo == 'proc' }}>Només tràmits</option>
+    <option value="dogv" {{ 'selected' if tipo == 'dogv' }}>Només disposicions del DOGV</option>
   </select></div>
   <div class="shrink"><button>Buscar</button></div>
 </form>
@@ -26,7 +27,7 @@
       <div class="body">
         <div class="title"><a href="/procesos/{{ r.id }}">{{ r.title }}</a></div>
         <div class="meta">{{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
-          · {{ 'Ocupació' if r.kind == 'emp' else 'Tràmit' }} {{ r.ext_id }}</div>
+          · {{ {'emp': 'Ocupació', 'proc': 'Tràmit', 'dogv': 'DOGV'}[r.kind] }} {{ r.ext_id }}</div>
         <div><span class="tag fase">{{ r.last_fase or 'Novetat' }}</span>
           <span class="small muted">últim: {{ r.last_date | fecha }}{% if r.first_date != r.last_date %} · des del {{ r.first_date | fecha }}{% endif %}</span></div>
       </div>

@@ -14,8 +14,8 @@
   <section class="card">
     <h2>Dades</h2>
     <dl class="kv">
-      <dt>Tipus</dt><dd>{{ 'Ocupació pública' if proc.kind == 'emp' else 'Procediment / tràmit' }}</dd>
-      <dt>Identificador</dt><dd>{{ 'id_emp' if proc.kind == 'emp' else 'id_proc' }} {{ proc.ext_id }}</dd>
+      <dt>Tipus</dt><dd>{{ {'emp': 'Ocupació pública', 'proc': 'Procediment / tràmit', 'dogv': 'Disposició del DOGV'}[proc.kind] }}</dd>
+      <dt>Identificador</dt><dd>{{ {'emp': 'id_emp', 'proc': 'id_proc', 'dogv': 'signatura'}[proc.kind] }} {{ proc.ext_id }}</dd>
       {% if proc.ambito %}<dt>Àmbit</dt><dd>{{ proc.ambito }}</dd>{% endif %}
       {% if proc.tipo %}<dt>Procés</dt><dd>{{ proc.tipo }}</dd>{% endif %}
       {% if proc.provincia %}<dt>Província</dt><dd>{{ proc.provincia }}</dd>{% endif %}
@@ -24,21 +24,22 @@
       {% if up %}<dt>La teua marca</dt><dd>{{ labels[up.status] }} des del {{ up.since | fechahora }}{% if via %} (filtre «{{ via.name }}»){% endif %}</dd>{% endif %}
       {% if matches %}<dt>Els teus filtres</dt><dd>{% for m in matches %}<span class="tag filtro">🏷 {{ m }}</span> {% endfor %}</dd>{% endif %}
     </dl>
-    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">Obrir en la seu ↗</a></div>
+    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">{{ 'Obrir en el DOGV' if proc.kind == 'dogv' else 'Obrir en la seu' }} ↗</a></div>
   </section>
   <section class="card">
-    <h2>Fases publicades ({{ entries | length }})</h2>
+    <h2>{{ 'Publicació' if proc.kind == 'dogv' else 'Fases publicades' }} ({{ entries | length }})</h2>
     <ul class="timeline">
       {% for e in entries %}
         <li>
-          <div class="when"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a>{% if e.etapa %} · etapa {{ e.etapa }}{% endif %}</div>
+          <div class="when"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a>
+            {% if e.source == 'dogv' %}<span class="tag src-dogv">DOGV</span>{% elif e.etapa %} · etapa {{ e.etapa }}{% endif %}</div>
           <div><b>{{ e.fase or 'Novetat' }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}</div>
           {% if e.title != proc.title %}<div class="small muted">{{ e.title }}</div>{% endif %}
-          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">Seu ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
+          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">{{ 'DOGV' if e.source == 'dogv' else 'Seu' }} ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
         </li>
       {% endfor %}
     </ul>
-    <p class="muted small">Només apareixen les fases dels butlletins que té Pregó. Per a les anteriors, mira la fitxa de la seu o importa els butlletins antics.</p>
+    {% if proc.kind != 'dogv' %}<p class="muted small">Només apareixen les fases dels butlletins que té Pregó. Per a les anteriors, mira la fitxa de la seu o importa els butlletins antics. Les disposicions del DOGV que citen esta convocatòria (mateix número, òrgan i cos) s'hi afigen soles.</p>{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -183,6 +183,11 @@ details summary { cursor: pointer; font-weight: 600; }
 .seg a.on { background: var(--accent); color: #fff; }
 .seg a:hover { text-decoration: none; }
 
+.viewbar { margin-bottom: .75rem; }
+.tag.src-prop { background: var(--accent); color: #fff; border-color: transparent; }
+.tag.src-dogv { background: #b50b35; color: #fff; border-color: transparent; }
+.meta.linked a { font-weight: 500; }
+
 /* Configuració en pestanyes */
 .settings-tabs { align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .settings-tabs a { white-space: nowrap; }
