@@ -1,14 +1,15 @@
 {% macro entry_list(items, by_organ=False) %}
 {# items: llista de (fila, filtres_que_encaixen) d'un butlletí, en el seu orde.
    by_organ: agrupa per òrgan (DOGV) en compte de per àmbit (PROP) #}
-{% set ns = namespace(group='') %}
+{% set ns = namespace(group=none) %}
 {% for r, hits in items %}
   {% set group = r.organo if by_organ else (r.ambito or r.bloque) %}
   {% if group != ns.group %}
-    <div class="group-title">{{ group }}</div>
+    {% if ns.group is not none %}</div>{% endif %}
+    <div class="fam-box"><div class="group-title">{{ group }}</div>
     {% set ns.group = group %}
   {% endif %}
-  <div class="item {{ 'hl' if hits or r.status == 'siguiendo' }}">
+  <div class="item {{ 'hl' if hits or r.status == 'siguiendo' }}" data-fam="{{ familia(r.fase, r.source) }}">
     <div class="body">
       <div class="title"><a href="/procesos/{{ r.pid }}">{{ r.title }}</a></div>
       {% if r.source == 'dogv' and r.kind != 'dogv' %}
@@ -29,7 +30,20 @@
       {% with pid=r.pid, status=r.status, compact=True %}{% include "_status.html" %}{% endwith %}
     </div>
   </div>
+  {% if loop.last %}</div>{% endif %}
 {% endfor %}
+{% endmacro %}
+
+{% macro fam_bar(items) %}
+{# Botons per a filtrar la llista per família de fase (sense recarregar); «Tots» lleva el filtre #}
+{% set fc = fam_counts(items) %}
+{% if fc | length > 1 %}
+<div class="fams" role="group" aria-label="{{ _('Filtrar per tipus') }}">
+  <button type="button" class="small on" data-fam="" aria-pressed="true">{{ _('Tots') }} <span class="n">{{ items | length }}</span></button>
+  {% for k, n in fc %}<button type="button" class="small" data-fam="{{ k }}" aria-pressed="false">{{ _(fam_labels[k]) }} <span class="n">{{ n }}</span></button>
+  {% endfor %}
+</div>
+{% endif %}
 {% endmacro %}
 
 {% macro pager(p, pages, base) %}

@@ -1,0 +1,34 @@
+// Comportaments comuns de totes les pàgines (sense dependències)
+
+// Botons de família: filtren les publicacions de la llista sense recarregar. «Tots» lleva el filtre.
+document.addEventListener("click", function (e) {
+  const b = e.target.closest(".fams button[data-fam]");
+  if (!b) return;
+  const bar = b.closest(".fams");
+  const scope = bar.closest(".fam-scope") || document;
+  const fam = b.dataset.fam;
+  bar.querySelectorAll("button[data-fam]").forEach(function (x) {
+    x.classList.toggle("on", x === b);
+    x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  });
+  scope.querySelectorAll(".item[data-fam]").forEach(function (it) {
+    it.hidden = !!fam && it.dataset.fam !== fam;
+  });
+  // amaga els blocs (àmbit, òrgan, correu) que s'han quedat buits
+  scope.querySelectorAll(".fam-box").forEach(function (box) {
+    box.hidden = !!fam && !box.querySelector(".item[data-fam]:not([hidden])");
+  });
+});
+
+// Botó per a tornar a dalt: apareix quan ja s'ha baixat una pantalla
+document.addEventListener("DOMContentLoaded", function () {
+  const btn = document.getElementById("totop");
+  if (!btn) return;
+  const update = function () { btn.hidden = window.scrollY < window.innerHeight * 0.8; };
+  window.addEventListener("scroll", update, { passive: true });
+  btn.addEventListener("click", function () {
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+  });
+  update();
+});

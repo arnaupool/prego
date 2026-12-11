@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import entry_list %}
+{% from "_macros.html" import entry_list, fam_bar %}
 {% set heading = _('DOGV núm. %(n)s de %(dia)s', n=mail.number, dia=mail.bulletin_date | fecha) if mail.kind == 'dogv' else mail.subject %}
 {% block title %}{{ heading }} · Pregó{% endblock %}
 {% block content %}
@@ -13,8 +13,9 @@
   </div>
 </div>
 {% if mail.status == 'vacio' %}<div class="flash err">{{ _("No s'ha reconegut cap publicació en este correu. Si és un butlletí normal, pot ser que haja canviat la plantilla.") }}</div>{% endif %}
-<div class="card">
+<div class="card fam-scope">
   <h2>{{ _('Disposicions') if mail.kind == 'dogv' else _('Convocatòries') }}</h2>
+  {{ fam_bar(items) }}
   {{ entry_list(items, by_organ=(mail.kind == 'dogv')) }}
 </div>
 <details class="card">

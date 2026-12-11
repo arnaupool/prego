@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, background, basemap, db, filters, geo, i18n, imap_client, ingest, notify, tracking
+from . import auth, background, basemap, dades, db, fases, filters, geo, i18n, imap_client, ingest, notify, tracking
 from .i18n import N_, _, ngettext
 from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
@@ -75,7 +75,11 @@ def long_date(iso: str | None) -> str:
 
 
 templates.env.filters.update(fecha=notify.fmt_date, fechahora=fmt_dt, llarga=long_date)
-templates.env.globals.update(version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS, langs=i18n.LANGS,
+templates.env.filters.update(
+    zip=lambda a, b: list(zip(a, b)),
+    dd_day_rows=lambda rows: [(long_date(d), p, x, p + x) for d, p, x in rows])
+templates.env.globals.update(familia=fases.family, fam_labels=fases.LABELS, fam_counts=lambda items: fases.counts(r for r, _h in items),
+                             version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS, langs=i18n.LANGS,
                              html_lang=lambda: i18n.HTML_LANG[i18n.lang()], current_lang=i18n.lang)
 templates.env.add_extension("jinja2.ext.i18n")
 templates.env.policies["ext.i18n.trimmed"] = True
@@ -230,11 +234,12 @@ def merge_dogv(items: list) -> list:
 
 # ------------------------------------------------------------------ inici: butlletí per dies
 
+SOURCES = ("prop", "dogv")
 VIEWS = {"tots": N_("Tots"), "filtres": N_("Encaixen amb els meus filtres"), "seguint": N_("Els que seguisc")}
 
 
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request, dia: str = "", ver: str = "tots"):
+async def home(request: Request, dia: str = "", ver: str = "tots", font: str = ""):
     uid = request.state.user["id"]
     days = [r["d"] for r in db.all("SELECT DISTINCT bulletin_date AS d FROM emails WHERE bulletin_date IS NOT NULL"
                                    " ORDER BY bulletin_date")]
@@ -263,8 +268,13 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
             items = [(r, h) for r, h in items if r["status"] == "siguiendo"]
     mails = db.all("SELECT id, subject, kind, number, n_items FROM emails WHERE bulletin_date = ?"
                    " ORDER BY kind DESC, id", (current,)) if current else []
-    # un bloc per correu del dia: primer el butlletí PROP i després el DOGV
-    sections = [(m, [(r, h) for r, h in items if r["email_id"] == m["id"]]) for m in mails]
+    # una pestanya per font (PROP / DOGV) i, dins, un bloc per correu
+    src = lambda m: "dogv" if m["kind"] == "dogv" else "prop"  # noqa: E731
+    present = [k for k in SOURCES if any(src(m) == k for m in mails)]
+    font = font if font in present else (present[0] if present else "prop")
+    by_mail = {m["id"]: src(m) for m in mails}
+    font_counts = {k: sum(1 for r, _h in items if by_mail.get(r["email_id"]) == k) for k in present}
+    sections = [(m, [(r, h) for r, h in items if r["email_id"] == m["id"]]) for m in mails if src(m) == font]
     counts = {r["status"]: r["n"] for r in db.all(
         "SELECT status, COUNT(*) AS n FROM user_process WHERE user_id = ? GROUP BY status", (uid,))}
     pend = db.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND sent_at IS NULL", (uid,))["n"]
@@ -277,6 +287,7 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
     return page(request, "inicio.html", "inicio", followed=followed, current=current, no_channel=no_channel, prev_day=prev_day, next_day=next_day,
                 first_day=days[0] if days else None, last_day=days[-1] if days else None, note=note,
                 items=items, total=total, ver=ver if ver in VIEWS else "tots", views=VIEWS, sections=sections,
+                font=font, fonts=present, font_counts=font_counts,
                 counts=counts, pending=pend, has_filters=bool(rules), imap_ok=imap_client.configured())
 
 
@@ -353,6 +364,27 @@ def map_rows(uid: int, periode: str) -> tuple[str, list]:
         sql += " AND p.last_date >= ?"
         params.append(since)
     return key, db.all(sql + " ORDER BY p.last_date DESC, p.id DESC", params)
+
+
+# ------------------------------------------------------------------ dades
+
+@app.get("/dades", response_class=HTMLResponse)
+async def data_page(request: Request, periode: str = geo.DEFAULT_PERIOD):
+    key, since = geo.parse_period(periode, date.fromisoformat(db.today()))
+    st = await asyncio.to_thread(dades.stats, since)
+    labels = {k: _(v) for k, v in fases.LABELS.items()}
+    charts = {   # el que dibuixa Chart.js; les taules equivalents es pinten en la plantilla
+        "dia": {"labels": [notify.fmt_date(d)[:5] for d, _p, _d in st["per_day"]],
+                "full": [long_date(d) for d, _p, _d in st["per_day"]],
+                "prop": [p for _d, p, _x in st["per_day"]], "dogv": [x for _d, _p, x in st["per_day"]]},
+        "families": {"labels": [labels[k] for k, _n in st["families"]], "data": [n for _k, n in st["families"]]},
+        "dogv_families": {"labels": [labels[k] for k, _n in st["dogv_families"]], "data": [n for _k, n in st["dogv_families"]]},
+        "tipus": {"labels": [t for t, _n in st["tipus"]], "data": [n for _t, n in st["tipus"]]},
+        "municipis": {"labels": [m for _c, m, _n in st["municipis"]], "data": [n for _c, _m, n in st["municipis"]]},
+        "organs": {"labels": [o for o, _n in st["organs"]], "data": [n for _o, n in st["organs"]]},
+    }
+    return page(request, "dades.html", "dades", periode=key, periods=geo.PERIODS, custom=key not in geo.PERIODS,
+                etiqueta=geo.period_label(key), st=st, charts=charts, fam_names=labels)
 
 
 @app.get("/mapa", response_class=HTMLResponse)

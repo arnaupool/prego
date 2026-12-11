@@ -99,6 +99,12 @@ La pestaña **Mapa** pone cada proceso en el municipio del órgano que convoca, 
 - **Límites municipales:** los 542 municipios de la Comunitat, simplificados, van dentro de la imagen (IGN, CC BY 4.0).
 - **Mapa de fondo (opcional):** calles y nombres de OpenStreetMap. Un administrador lo descarga una vez en *Configuració → Mapa de fons*: un recorte de la Comunitat (unos 120 MB) de la build diaria de [Protomaps](https://protomaps.com), sin cuentas ni claves, a `/data/mapa/osm.pmtiles`. Después, ver el mapa no hace ninguna petición fuera de Pregó. El botón también sirve para actualizarlo.
 
+## Estadísticas
+
+La pestaña **Dades** resume las publicaciones de un periodo (los mismos que el mapa): total, días con boletín, media por día y procesos nuevos del PROP, más gráficas de publicaciones por día (PROP y DOGV), por tipo, por tipo de proceso, y los municipios y órganos con más publicaciones. Cada gráfica tiene su tabla con los mismos datos. Una disposición del DOGV que cita dos procesos cuenta como una sola publicación.
+
+Los tipos agrupan las fases que publica el PROP en familias estables (bases y plazos, comisión y tribunal, pruebas, listas y resultados, adjudicaciones, otros) y las del DOGV por clase de disposición. Las reglas están en `app/fases.py`: una fase nueva que no encaje en ninguna cae en «Altres». Las mismas familias son los botones que filtran la lista de un día en **Inici** y la de un correo.
+
 ## Datos
 
 En `/data`:
@@ -122,6 +128,6 @@ PREGO_DATA=./data-dev ADMIN_PASSWORD=algo-largo .venv/bin/uvicorn app.main:app -
 - `app/background.py`: comprobación del buzón, resúmenes y bot de Telegram.
 - `app/geo.py` y `app/basemap.py`: localidad de cada proceso y descarga del mapa de fondo. Para probar la descarga en local hace falta la herramienta [`pmtiles`](https://github.com/protomaps/go-pmtiles) en el `PATH` o en `PREGO_PMTILES`.
 
-Código de terceros incluido: htmx (0BSD), MapLibre GL JS (BSD-3), PMTiles (BSD-3), capas de estilo de Protomaps basemaps (BSD-3), fuentes Noto Sans (OFL) e iconos de Protomaps (MIT). Ver `app/static/mapa/LLICENCIES.md`.
+Código de terceros incluido: htmx (0BSD), MapLibre GL JS (BSD-3), PMTiles (BSD-3), capas de estilo de Protomaps basemaps (BSD-3), fuentes Noto Sans (OFL), iconos de Protomaps (MIT) y Chart.js (MIT, `app/static/vendor/chartjs/LICENSE.md`). Ver `app/static/mapa/LLICENCIES.md`.
 
 Cada push a `main` pasa los tests y publica la imagen `ghcr.io/arnaupool/prego:latest` con una GitHub Action.

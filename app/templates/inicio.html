@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import entry_list %}
+{% from "_macros.html" import entry_list, fam_bar %}
 {% block content %}
 {% if not imap_ok %}
   <div class="notice">{% if user.is_admin %}{{ _('La bústia encara no està configurada: ves a <a href="/ajustes?tab=bustia">Configuració → Bústia</a>. Mentrestant pots importar butlletins .eml en <a href="/ajustes?tab=importar">Configuració → Importar</a>.') }}{% else %}{{ _('La bústia encara no està configurada: avisa un administrador.') }}{% endif %}</div>
@@ -19,13 +19,14 @@
 
 {% if current %}
 <div class="daybar card">
-  <a class="btn {{ 'disabled' if not prev_day }}" id="prev" {% if prev_day %}href="/?dia={{ prev_day }}&ver={{ ver }}"{% endif %} title="{{ _('Butlletí anterior (←)') }}">←<span class="hide-sm"> {{ _('Anterior') }}</span></a>
+  <a class="btn {{ 'disabled' if not prev_day }}" id="prev" {% if prev_day %}href="/?dia={{ prev_day }}&ver={{ ver }}&font={{ font }}"{% endif %} title="{{ _('Butlletí anterior (←)') }}">←<span class="hide-sm"> {{ _('Anterior') }}</span></a>
   <form method="get" action="/" class="daypick">
     <input type="hidden" name="ver" value="{{ ver }}">
+    <input type="hidden" name="font" value="{{ font }}">
     <div class="dayname">{{ current | llarga }}</div>
     <input type="date" name="dia" value="{{ current }}" min="{{ first_day }}" max="{{ last_day }}" onchange="this.form.submit()" aria-label="{{ _('Tria un dia') }}">
   </form>
-  <a class="btn {{ 'disabled' if not next_day }}" id="next" {% if next_day %}href="/?dia={{ next_day }}&ver={{ ver }}"{% endif %} title="{{ _('Butlletí següent (→)') }}"><span class="hide-sm">{{ _('Següent') }} </span>→</a>
+  <a class="btn {{ 'disabled' if not next_day }}" id="next" {% if next_day %}href="/?dia={{ next_day }}&ver={{ ver }}&font={{ font }}"{% endif %} title="{{ _('Butlletí següent (→)') }}"><span class="hide-sm">{{ _('Següent') }} </span>→</a>
 </div>
 {% if note %}<div class="notice">{{ note }}</div>{% endif %}
 
@@ -35,12 +36,19 @@
     <div class="muted small">{{ ngettext('%(num)s publicació este dia', '%(num)s publicacions este dia', total) }}</div>
     <div class="seg">
       {% for key, label in views.items() %}
-        <a href="/?dia={{ current }}&ver={{ key }}" class="{{ 'on' if ver == key }}">{{ _(label) }}</a>
+        <a href="/?dia={{ current }}&ver={{ key }}&font={{ font }}" class="{{ 'on' if ver == key }}">{{ _(label) }}</a>
       {% endfor %}
     </div>
   </div>
+  {% if fonts %}
+  <nav class="tabs" aria-label="{{ _('Font') }}">
+    {% for k in fonts %}<a href="/?dia={{ current }}&ver={{ ver }}&font={{ k }}" class="{{ 'on' if font == k }}">{{ k | upper }} <span class="n">{{ font_counts[k] }}</span></a>{% endfor %}
+  </nav>
+  {% endif %}
+  <div class="fam-scope">
+  {{ fam_bar(sections | map(attribute=1) | sum(start=[])) }}
   {% for m, its in sections %}
-  <section class="card">
+  <section class="card fam-box">
     <div class="pagehead" style="margin-bottom:.4rem">
       <h2 style="margin:0">
         {% if m.kind == 'dogv' %}<span class="tag src-dogv">DOGV</span> {{ _('Núm. %(n)s', n=m.number) }}{% else %}<span class="tag src-prop">PROP</span> {{ _('Butlletí de novetats') }}{% endif %}
@@ -58,6 +66,7 @@
     {% endif %}
   </section>
   {% endfor %}
+  </div>
 </div>
 <aside class="card">
   <h2>{{ _('Últimes fases del que segueixes') }}</h2>

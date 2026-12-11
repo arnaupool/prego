@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Dades') }} · Pregó{% endblock %}
+{% block head %}<script src="/static/vendor/chartjs/chart.umd.min.js?v={{ version }}" defer></script>{% endblock %}
+{% macro table(head, rows) %}
+<details class="dd-table">
+  <summary class="small">{{ _('Vore la taula') }}</summary>
+  <table><thead><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+</details>
+{% endmacro %}
+{% macro bars(id, data, empty) %}
+{% if data.data %}
+  <div class="dd-chart" style="height: {{ data.data | length * 30 + 30 }}px"><canvas id="{{ id }}" role="img"
+       aria-label="{{ caller() }}"></canvas></div>
+{% else %}<p class="muted">{{ empty }}</p>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>{{ _('Dades') }}</h1><span class="muted">{{ _('Publicacions dels butlletins del PROP i del DOGV en el periode triat.') }}</span></div>
+</div>
+<div class="mp-bar">
+  <nav class="tabs">
+    {% for key, label in periods.items() %}<a href="/dades?periode={{ key }}" class="{{ 'on' if periode == key }}">{{ _(label) }}</a>{% endfor %}
+  </nav>
+  <form class="mp-custom" action="/dades" method="get"
+        onsubmit="const n = parseInt(this.n.value, 10); if (!(n > 0)) return false; this.periode.value = n + 'm'; this.n.disabled = true;">
+    <input type="hidden" name="periode">
+    <label for="dd-n" class="small muted">{{ _('Últims') }}</label>
+    <input id="dd-n" name="n" type="number" min="1" max="240" value="{{ periode[:-1] if custom and periode.endswith('m') else '' }}" placeholder="N">
+    <span class="small muted">{{ _('mesos') }}</span>
+    <button class="small">{{ _('Aplicar') }}</button>
+  </form>
+</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ st.total }}</b><span>{{ ngettext('publicació', 'publicacions', st.total) }} · {{ etiqueta }}</span></div>
+  <div class="stat"><b>{{ st.days }}</b><span>{{ ngettext('dia amb butlletí', 'dies amb butlletí', st.days) }}</span></div>
+  <div class="stat"><b>{{ ('%.1f' % st.avg) | replace('.', ',') }}</b><span>{{ _('publicacions per dia, de mitjana') }}</span></div>
+  <div class="stat"><b>{{ st.new }}</b><span>{{ ngettext('procés nou del PROP', 'processos nous del PROP', st.new) }}</span></div>
+</div>
+
+{% if not st.total %}
+  <div class="card empty">{{ _('No hi ha cap publicació en este periode.') }}</div>
+{% else %}
+<section class="card">
+  <h2>{{ _('Publicacions per dia') }}</h2>
+  <div class="dd-chart" style="height: 260px"><canvas id="dd-dia" role="img" aria-label="{{ _('Publicacions per dia') }}"></canvas></div>
+  {{ table([_('Dia'), 'PROP', 'DOGV', _('Total')], st.per_day | dd_day_rows) }}
+</section>
+
+<div class="split even">
+  <section class="card">
+    <h2>{{ _('Convocatòries del PROP per tipus') }}</h2>
+    {% call bars('dd-families', charts.families, _('Cap convocatòria del PROP en este periode.')) %}{{ _('Convocatòries del PROP per tipus') }}{% endcall %}
+    {{ table([_('Tipus'), _('Publicacions')], charts.families.labels | zip(charts.families.data)) }}
+  </section>
+  <section class="card">
+    <h2>{{ _('Disposicions del DOGV per tipus') }}</h2>
+    {% call bars('dd-dogv', charts.dogv_families, _('Cap disposició del DOGV en este periode.')) %}{{ _('Disposicions del DOGV per tipus') }}{% endcall %}
+    {{ table([_('Tipus'), _('Publicacions')], charts.dogv_families.labels | zip(charts.dogv_families.data)) }}
+  </section>
+</div>
+
+<div class="split even">
+  <section class="card">
+    <h2>{{ _('Municipis amb més publicacions') }}</h2>
+    {% call bars('dd-municipis', charts.municipis, _('Cap publicació amb municipi en este periode.')) %}{{ _('Municipis amb més publicacions') }}{% endcall %}
+    <p class="small"><a href="/mapa?periode={{ periode }}">{{ _('Vore-ho en el mapa') }} →</a></p>
+    {{ table([_('Municipi'), _('Publicacions')], charts.municipis.labels | zip(charts.municipis.data)) }}
+  </section>
+  <section class="card">
+    <h2>{{ _('Tipus de procés') }}</h2>
+    {% call bars('dd-tipus', charts.tipus, _('Cap procés amb tipus en este periode.')) %}{{ _('Tipus de procés') }}{% endcall %}
+    {{ table([_('Tipus de procés'), _('Publicacions')], charts.tipus.labels | zip(charts.tipus.data)) }}
+  </section>
+</div>
+
+<section class="card">
+  <h2>{{ _('Òrgans amb més publicacions') }}</h2>
+  {% call bars('dd-organs', charts.organs, '') %}{{ _('Òrgans amb més publicacions') }}{% endcall %}
+  {{ table([_('Òrgan'), _('Publicacions')], charts.organs.labels | zip(charts.organs.data)) }}
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (!window.Chart) return;
+  const D = {{ charts | tojson }};
+  const L = {{ {"pubs": _("publicacions"), "pub": _("publicació"), "total": _("Total")} | tojson }};
+  const css = getComputedStyle(document.documentElement);
+  const v = (n) => css.getPropertyValue(n).trim();
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "auto") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => location.reload());
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = v("--muted");
+  Chart.defaults.borderColor = v("--line");
+  Chart.defaults.elements.bar.hoverBorderWidth = 0;   // el contorn de hover deixava una osca en les cantonades
+  const tooltip = {
+    backgroundColor: v("--card"), titleColor: v("--text"), bodyColor: v("--text"), footerColor: v("--text"),
+    borderColor: v("--line"),
+    borderWidth: 1, padding: 8, cornerRadius: 8, boxPadding: 4,
+  };
+  const n = (x) => `${x} ${x === 1 ? L.pub : L.pubs}`;
+  const cut = (s, max) => (s.length > max ? s.slice(0, max - 1) + "…" : s);
+
+  // Per dia: barres apilades PROP + DOGV, amb 2 px de separació entre els dos trams
+  const dia = document.getElementById("dd-dia");
+  if (dia) new Chart(dia, {
+    type: "bar",
+    data: { labels: D.dia.labels, datasets: [
+      { label: "PROP", data: D.dia.prop, backgroundColor: v("--viz-prop"), borderRadius: 4, borderSkipped: "start" },
+      { label: "DOGV", data: D.dia.dogv, backgroundColor: v("--viz-dogv"), borderRadius: 4, borderSkipped: "start",
+        borderColor: v("--card"),
+        borderWidth: (ctx) => (ctx.raw && D.dia.prop[ctx.dataIndex] ? { bottom: 2 } : 0) },
+    ] },
+    options: {
+      maintainAspectRatio: false, maxBarThickness: 28, interaction: { mode: "index", intersect: false },
+      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } },
+      plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 2 } },
+        tooltip: { ...tooltip, filter: (it) => it.raw > 0, callbacks: { title: (it) => D.dia.full[it[0].dataIndex],
+          footer: (it) => `${L.total}: ${it.reduce((a, b) => a + b.raw, 0)}` } } },
+    },
+  });
+
+  // Barres horitzontals d'una sola sèrie (sense llegenda)
+  function hbar(id, d, color, max) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    new Chart(el, {
+      type: "bar",
+      data: { labels: d.labels, datasets: [{ data: d.data, backgroundColor: color, borderRadius: 4, borderSkipped: "start", maxBarThickness: 20 }] },
+      options: {
+        indexAxis: "y", maintainAspectRatio: false,
+        scales: { x: { beginAtZero: true, ticks: { precision: 0 } },
+                  y: { grid: { display: false }, ticks: { color: v("--text"), callback: function (val) { return cut(this.getLabelForValue(val), max); } } } },
+        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { label: (it) => n(it.raw) } } },
+      },
+    });
+  }
+  hbar("dd-families", D.families, v("--viz-prop"), 30);
+  hbar("dd-dogv", D.dogv_families, v("--viz-dogv"), 30);
+  hbar("dd-municipis", D.municipis, v("--viz-prop"), 30);
+  hbar("dd-tipus", D.tipus, v("--viz-prop"), 30);
+  hbar("dd-organs", D.organs, v("--viz-prop"), 55);
+});
+</script>
+{% endif %}
+{% endblock %}

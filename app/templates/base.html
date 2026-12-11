@@ -10,6 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
   <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/app.js?v={{ version }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -21,6 +22,7 @@
       <a href="/" class="{{ 'on' if nav == 'inicio' }}">{{ _("Inici") }}</a>
       <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}">{{ _("Processos") }}</a>
       <a href="/mapa" class="{{ 'on' if nav == 'mapa' }}">{{ _("Mapa") }}</a>
+      <a href="/dades" class="{{ 'on' if nav == 'dades' }}">{{ _("Dades") }}</a>
       <a href="/correos" class="{{ 'on' if nav == 'correos' }}">{{ _("Correus") }}</a>
       <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">{{ _("Filtres") }}</a>
       <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">{{ _("Configuració") }}</a>
@@ -48,5 +50,6 @@
   {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
+<button type="button" class="totop" id="totop" hidden title="{{ _('Tornar a dalt') }}" aria-label="{{ _('Tornar a dalt') }}">↑</button>
 </body>
 </html>
