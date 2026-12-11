@@ -20,7 +20,9 @@ import re
 import unicodedata
 from typing import Any, Mapping
 
-KINDS = {"emp": "ocupació", "proc": "tràmits", "dogv": "DOGV"}
+from .i18n import N_, _
+
+KINDS = {"emp": N_("ocupació"), "proc": N_("tràmits"), "dogv": "DOGV"}
 FIELDS_LIST = ("terms", "exclude", "kinds", "ambitos", "tipos", "provincias", "organo", "fase")
 
 
@@ -90,13 +92,14 @@ def describe(rule: Mapping[str, list[str]]) -> str:
     """Resumen legible para las listas."""
     parts = []
     if rule.get("terms"):
-        parts.append("paraules: " + " | ".join(rule["terms"]))
+        parts.append(_("paraules: %(llista)s", llista=" | ".join(rule["terms"])))
     if rule.get("exclude"):
-        parts.append("sense: " + " | ".join(rule["exclude"]))
+        parts.append(_("sense: %(llista)s", llista=" | ".join(rule["exclude"])))
     if rule.get("kinds"):
-        parts.append(" i ".join(KINDS[k] for k in KINDS if k in rule["kinds"]))
-    for key, label in (("ambitos", "àmbit"), ("tipos", "tipus"), ("provincias", "província"),
-                       ("organo", "òrgan"), ("fase", "fase")):
+        parts.append(_(" i ").join(_(KINDS[k]) for k in KINDS if k in rule["kinds"]))
+    for key, label in (("ambitos", N_("àmbit: %(llista)s")), ("tipos", N_("tipus: %(llista)s")),
+                       ("provincias", N_("província: %(llista)s")), ("organo", N_("òrgan: %(llista)s")),
+                       ("fase", N_("fase: %(llista)s"))):
         if rule.get(key):
-            parts.append(f"{label}: " + " | ".join(rule[key]))
-    return " · ".join(p for p in parts if p) or "sense criteris"
+            parts.append(_(label, llista=" | ".join(rule[key])))
+    return " · ".join(p for p in parts if p) or _("sense criteris")

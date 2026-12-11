@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS users (
     tg_name TEXT,
     tg_link_code TEXT,
     digest_time TEXT NOT NULL DEFAULT '08:00',
-    last_digest_date TEXT
+    last_digest_date TEXT,
+    theme TEXT NOT NULL DEFAULT 'auto',
+    lang TEXT NOT NULL DEFAULT 'va'
 );
 
 CREATE TABLE IF NOT EXISTS emails (
@@ -152,6 +154,7 @@ def _connect() -> sqlite3.Connection:
 MIGRATIONS = {  # columnes afegides després de la primera versió
     "emails": {"kind": "TEXT NOT NULL DEFAULT 'prop'", "number": "TEXT NOT NULL DEFAULT ''"},
     "entries": {"source": "TEXT NOT NULL DEFAULT 'prop'"},
+    "users": {"theme": "TEXT NOT NULL DEFAULT 'auto'", "lang": "TEXT NOT NULL DEFAULT 'va'"},
 }
 
 

@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from . import db
+from .i18n import N_
 
 STATUSES = ("candidato", "siguiendo", "ignorado")
-LABELS = {"candidato": "Candidat", "siguiendo": "Seguint", "ignorado": "Ignorat", None: "Sense marcar"}
+LABELS = {"candidato": N_("Candidat"), "siguiendo": N_("Seguint"), "ignorado": N_("Ignorat"), None: N_("Sense marcar")}
 
 
 def get_status(user_id: int, process_id: int) -> str | None:

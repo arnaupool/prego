@@ -2,41 +2,40 @@
 {% from "_macros.html" import entry_list %}
 {% block content %}
 {% if not imap_ok %}
-  <div class="notice">La bústia encara no està configurada: {% if user.is_admin %}ves a <a href="/ajustes?tab=bustia">Configuració → Bústia</a>{% else %}avisa un administrador{% endif %}.
-    Mentrestant pots importar butlletins .eml{% if user.is_admin %} en <a href="/ajustes?tab=importar">Configuració → Importar</a>{% endif %}.</div>
+  <div class="notice">{% if user.is_admin %}{{ _('La bústia encara no està configurada: ves a <a href="/ajustes?tab=bustia">Configuració → Bústia</a>. Mentrestant pots importar butlletins .eml en <a href="/ajustes?tab=importar">Configuració → Importar</a>.') }}{% else %}{{ _('La bústia encara no està configurada: avisa un administrador.') }}{% endif %}</div>
 {% endif %}
 {% if no_channel %}
-  <div class="notice">No rebràs cap avís: <a href="/ajustes?tab=avisos#telegram">connecta el teu Telegram</a> o <a href="/ajustes?tab=avisos">posa el teu correu</a>.</div>
+  <div class="notice">{{ _('No rebràs cap avís: <a href="/ajustes?tab=avisos#telegram">connecta el teu Telegram</a> o <a href="/ajustes?tab=avisos">posa el teu correu</a>.') }}</div>
 {% endif %}
 {% if not has_filters %}
-  <div class="notice">No tens cap filtre: així no et pot arribar cap candidat. <a href="/filtros/nuevo">Crea el primer</a>.</div>
+  <div class="notice">{{ _('No tens cap filtre: així no et pot arribar cap candidat. <a href="/filtros/nuevo">Crea el primer</a>.') }}</div>
 {% endif %}
 
 <div class="stats">
-  <a class="stat" href="/procesos?estado=siguiendo"><b>{{ counts.get('siguiendo', 0) }}</b><span>processos que segueixes</span></a>
-  <a class="stat" href="/procesos?estado=candidato"><b>{{ counts.get('candidato', 0) }}</b><span>candidats per decidir</span></a>
-  <div class="stat"><b>{{ pending }}</b><span>avisos per al pròxim resum ({{ user.digest_time }})</span></div>
+  <a class="stat" href="/procesos?estado=siguiendo"><b>{{ counts.get('siguiendo', 0) }}</b><span>{{ _('processos que segueixes') }}</span></a>
+  <a class="stat" href="/procesos?estado=candidato"><b>{{ counts.get('candidato', 0) }}</b><span>{{ _('candidats per decidir') }}</span></a>
+  <div class="stat"><b>{{ pending }}</b><span>{{ _('avisos per al pròxim resum (%(hora)s)', hora=user.digest_time) }}</span></div>
 </div>
 
 {% if current %}
 <div class="daybar card">
-  <a class="btn {{ 'disabled' if not prev_day }}" id="prev" {% if prev_day %}href="/?dia={{ prev_day }}&ver={{ ver }}"{% endif %} title="Butlletí anterior (←)">←<span class="hide-sm"> Anterior</span></a>
+  <a class="btn {{ 'disabled' if not prev_day }}" id="prev" {% if prev_day %}href="/?dia={{ prev_day }}&ver={{ ver }}"{% endif %} title="{{ _('Butlletí anterior (←)') }}">←<span class="hide-sm"> {{ _('Anterior') }}</span></a>
   <form method="get" action="/" class="daypick">
     <input type="hidden" name="ver" value="{{ ver }}">
     <div class="dayname">{{ current | llarga }}</div>
-    <input type="date" name="dia" value="{{ current }}" min="{{ first_day }}" max="{{ last_day }}" onchange="this.form.submit()" aria-label="Tria un dia">
+    <input type="date" name="dia" value="{{ current }}" min="{{ first_day }}" max="{{ last_day }}" onchange="this.form.submit()" aria-label="{{ _('Tria un dia') }}">
   </form>
-  <a class="btn {{ 'disabled' if not next_day }}" id="next" {% if next_day %}href="/?dia={{ next_day }}&ver={{ ver }}"{% endif %} title="Butlletí següent (→)"><span class="hide-sm">Següent </span>→</a>
+  <a class="btn {{ 'disabled' if not next_day }}" id="next" {% if next_day %}href="/?dia={{ next_day }}&ver={{ ver }}"{% endif %} title="{{ _('Butlletí següent (→)') }}"><span class="hide-sm">{{ _('Següent') }} </span>→</a>
 </div>
 {% if note %}<div class="notice">{{ note }}</div>{% endif %}
 
 <div class="split">
 <div>
   <div class="pagehead viewbar">
-    <div class="muted small">{{ total }} publicacions este dia</div>
+    <div class="muted small">{{ ngettext('%(num)s publicació este dia', '%(num)s publicacions este dia', total) }}</div>
     <div class="seg">
       {% for key, label in views.items() %}
-        <a href="/?dia={{ current }}&ver={{ key }}" class="{{ 'on' if ver == key }}">{{ label }}</a>
+        <a href="/?dia={{ current }}&ver={{ key }}" class="{{ 'on' if ver == key }}">{{ _(label) }}</a>
       {% endfor %}
     </div>
   </div>
@@ -44,34 +43,34 @@
   <section class="card">
     <div class="pagehead" style="margin-bottom:.4rem">
       <h2 style="margin:0">
-        {% if m.kind == 'dogv' %}<span class="tag src-dogv">DOGV</span> Núm. {{ m.number }}{% else %}<span class="tag src-prop">PROP</span> Butlletí de novetats{% endif %}
+        {% if m.kind == 'dogv' %}<span class="tag src-dogv">DOGV</span> {{ _('Núm. %(n)s', n=m.number) }}{% else %}<span class="tag src-prop">PROP</span> {{ _('Butlletí de novetats') }}{% endif %}
       </h2>
-      <div class="muted small">{{ m.n_items }} {{ 'disposicions' if m.kind == 'dogv' else 'convocatòries' }} · <a href="/correos/{{ m.id }}">vore el correu</a></div>
+      <div class="muted small">{{ ngettext('%(num)s disposició', '%(num)s disposicions', m.n_items) if m.kind == 'dogv' else ngettext('%(num)s convocatòria', '%(num)s convocatòries', m.n_items) }} · <a href="/correos/{{ m.id }}">{{ _('vore el correu') }}</a></div>
     </div>
     {% if its %}
       {{ entry_list(its, by_organ=(m.kind == 'dogv')) }}
     {% else %}
       <div class="empty">
-        {% if ver == 'filtres' %}Res no encaixa amb els teus filtres.
-        {% elif ver == 'seguint' %}Res dels processos que segueixes.
-        {% else %}Sense publicacions.{% endif %}
+        {% if ver == 'filtres' %}{{ _('Res no encaixa amb els teus filtres.') }}
+        {% elif ver == 'seguint' %}{{ _('Res dels processos que segueixes.') }}
+        {% else %}{{ _('Sense publicacions.') }}{% endif %}
       </div>
     {% endif %}
   </section>
   {% endfor %}
 </div>
 <aside class="card">
-  <h2>Últimes fases del que segueixes</h2>
+  <h2>{{ _('Últimes fases del que segueixes') }}</h2>
   {% for e in followed %}
     <div class="item">
       <div class="body">
         <div class="title"><a href="/procesos/{{ e.pid }}">{{ e.ptitle }}</a></div>
         <div class="meta"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a> · {{ e.organo }}</div>
-        <span class="tag fase">{{ e.fase or 'Novetat' }}</span>
+        <span class="tag fase">{{ e.fase or _('Novetat') }}</span>
       </div>
     </div>
   {% else %}
-    <p class="muted">Encara no segueixes cap procés. Prem <b>📌 Seguir</b> en qualsevol per a rebre totes les seues fases.</p>
+    <p class="muted">{{ _('Encara no segueixes cap procés. Prem <b>📌 Seguir</b> en qualsevol per a rebre totes les seues fases.') }}</p>
   {% endfor %}
 </aside>
 </div>
@@ -84,6 +83,6 @@
   });
 </script>
 {% else %}
-  <div class="card empty">Encara no ha arribat cap butlletí.</div>
+  <div class="card empty">{{ _('Encara no ha arribat cap butlletí.') }}</div>
 {% endif %}
 {% endblock %}

@@ -1,27 +1,27 @@
 {# Botonera de marca d'un procés. Variables: pid, status, compact #}
 <div class="status" id="st-{{ pid }}">
   {% if status == 'siguiendo' %}
-    <span class="tag siguiendo">📌 Seguint</span>
+    <span class="tag siguiendo">📌 {{ _('Seguint') }}</span>
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small" title="Deixar de seguir">Deixar</button>
+      <button class="small" title="{{ _('Deixar de seguir') }}">{{ _('Deixar') }}</button>
     </form>
   {% elif status == 'ignorado' %}
-    <span class="tag ignorado">🙈 Ignorat</span>
+    <span class="tag ignorado">🙈 {{ _('Ignorat') }}</span>
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="ninguno"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small">Desfer</button>
+      <button class="small">{{ _('Desfer') }}</button>
     </form>
   {% else %}
-    {% if status == 'candidato' and not compact %}<span class="tag candidato">🔎 Candidat</span>{% endif %}
+    {% if status == 'candidato' and not compact %}<span class="tag candidato">🔎 {{ _('Candidat') }}</span>{% endif %}
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="siguiendo"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small primary">📌 Seguir</button>
+      <button class="small primary">📌 {{ _('Seguir') }}</button>
     </form>
     {% if status == 'candidato' or not compact %}
     <form class="inline" hx-post="/procesos/{{ pid }}/estado" hx-target="#st-{{ pid }}" hx-swap="outerHTML" method="post" action="/procesos/{{ pid }}/estado">
       <input type="hidden" name="estado" value="ignorado"><input type="hidden" name="compact" value="{{ '1' if compact }}">
-      <button class="small">Ignorar</button>
+      <button class="small">{{ _('Ignorar') }}</button>
     </form>
     {% endif %}
   {% endif %}

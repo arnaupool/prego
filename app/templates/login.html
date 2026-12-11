@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Entrar · Pregó{% endblock %}
+{% block title %}{{ _('Entrar') }} · Pregó{% endblock %}
 {% block content %}
 <div class="login">
   <div class="brand"><img src="/static/icon.svg" alt="">Pregó</div>
   <div class="card">
     {% if no_users %}
-      <div class="notice">{{ bootstrap_error or "Encara no hi ha cap usuari. Defineix la variable ADMIN_PASSWORD (i, si vols, ADMIN_USER) en el contenidor i reinicia'l per a crear l'administrador." }}</div>
+      <div class="notice">{{ bootstrap_error or _("Encara no hi ha cap usuari. Defineix la variable ADMIN_PASSWORD (i, si vols, ADMIN_USER) en el contenidor i reinicia'l per a crear l'administrador.") }}</div>
     {% endif %}
     <form method="post" action="/login">
       <input type="hidden" name="next" value="{{ next }}">
-      <label for="u">Usuari</label>
+      <label for="u">{{ _("Usuari") }}</label>
       <input id="u" type="text" name="username" autocomplete="username" autofocus required>
-      <label for="p">Contrasenya</label>
+      <label for="p">{{ _("Contrasenya") }}</label>
       <input id="p" type="password" name="password" autocomplete="current-password" required>
-      <div class="actions"><button class="primary" style="width:100%;justify-content:center">Entrar</button></div>
+      <div class="actions"><button class="primary" style="width:100%;justify-content:center">{{ _("Entrar") }}</button></div>
     </form>
   </div>
 </div>

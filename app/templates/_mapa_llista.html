@@ -1,19 +1,19 @@
 {# Panell del mapa: llista condensada. Variables: title, subtitle, items, etiqueta, self_url #}
 <div class="mp-head">
-  <div><h2>{{ title }}</h2><span class="small muted">{% if subtitle %}{{ subtitle }} · {% endif %}{{ items | length }} {{ 'procés' if items | length == 1 else 'processos' }} · {{ etiqueta }}</span></div>
-  <button class="small mp-close" type="button" aria-label="Tancar">✕</button>
+  <div><h2>{{ title }}</h2><span class="small muted">{% if subtitle %}{{ subtitle }} · {% endif %}{{ ngettext('%(num)s procés', '%(num)s processos', items | length) }} · {{ etiqueta }}</span></div>
+  <button class="small mp-close" type="button" aria-label="{{ _('Tancar') }}">✕</button>
 </div>
 <ul class="mp-list">
   {% for r in items %}
     <li>
       <a href="/procesos/{{ r.id }}" hx-get="/mapa/proces/{{ r.id }}?tornar={{ self_url | urlencode }}" hx-target="#mp-panel-body" hx-push-url="false">
         <span class="mp-title">{{ r.title }}</span>
-        <span class="small muted">{{ r.organo or '—' }} · {{ {'emp': 'Ocupació', 'proc': 'Tràmit', 'dogv': 'DOGV'}[r.kind] }}{% if r.tipo %} · {{ r.tipo }}{% endif %}</span>
-        <span><span class="tag fase">{{ r.last_fase or 'Novetat' }}</span> <span class="small muted">{{ r.last_date | fecha }}</span>
-          {% if r.status == 'siguiendo' %}<span class="tag siguiendo">📌 Seguint</span>{% elif r.status == 'candidato' %}<span class="tag candidato">🔎 Candidat</span>{% endif %}</span>
+        <span class="small muted">{{ r.organo or '—' }} · {{ {'emp': _('Ocupació'), 'proc': _('Tràmit'), 'dogv': 'DOGV'}[r.kind] }}{% if r.tipo %} · {{ r.tipo }}{% endif %}</span>
+        <span><span class="tag fase">{{ r.last_fase or _('Novetat') }}</span> <span class="small muted">{{ r.last_date | fecha }}</span>
+          {% if r.status == 'siguiendo' %}<span class="tag siguiendo">📌 {{ _('Seguint') }}</span>{% elif r.status == 'candidato' %}<span class="tag candidato">🔎 {{ _('Candidat') }}</span>{% endif %}</span>
       </a>
     </li>
   {% else %}
-    <li class="empty">No hi ha cap procés en este periode.</li>
+    <li class="empty">{{ _('No hi ha cap procés en este periode.') }}</li>
   {% endfor %}
 </ul>

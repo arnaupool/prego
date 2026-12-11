@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ proc.title }} · Pregó{% endblock %}
 {% block content %}
-<p class="small"><a href="/procesos">← Processos</a></p>
+<p class="small"><a href="/procesos">← {{ _('Processos') }}</a></p>
 <div class="pagehead">
   <div style="flex:1;min-width:0">
     <h1>{{ proc.title }}</h1>
@@ -12,34 +12,34 @@
 
 <div class="split rev">
   <section class="card">
-    <h2>Dades</h2>
+    <h2>{{ _('Dades') }}</h2>
     <dl class="kv">
-      <dt>Tipus</dt><dd>{{ {'emp': 'Ocupació pública', 'proc': 'Procediment / tràmit', 'dogv': 'Disposició del DOGV'}[proc.kind] }}</dd>
-      <dt>Identificador</dt><dd>{{ {'emp': 'id_emp', 'proc': 'id_proc', 'dogv': 'signatura'}[proc.kind] }} {{ proc.ext_id }}</dd>
-      {% if proc.ambito %}<dt>Àmbit</dt><dd>{{ proc.ambito }}</dd>{% endif %}
-      {% if proc.tipo %}<dt>Procés</dt><dd>{{ proc.tipo }}</dd>{% endif %}
-      {% if proc.provincia %}<dt>Província</dt><dd>{{ proc.provincia }}</dd>{% endif %}
-      <dt>Òrgan</dt><dd>{{ proc.organo or '—' }}</dd>
-      <dt>Vist</dt><dd>{{ proc.first_date | fecha }}{% if proc.last_date != proc.first_date %} – {{ proc.last_date | fecha }}{% endif %}</dd>
-      {% if up %}<dt>La teua marca</dt><dd>{{ labels[up.status] }} des del {{ up.since | fechahora }}{% if via %} (filtre «{{ via.name }}»){% endif %}</dd>{% endif %}
-      {% if matches %}<dt>Els teus filtres</dt><dd>{% for m in matches %}<span class="tag filtro">🏷 {{ m }}</span> {% endfor %}</dd>{% endif %}
+      <dt>{{ _('Tipus') }}</dt><dd>{{ {'emp': _('Ocupació pública'), 'proc': _('Procediment / tràmit'), 'dogv': _('Disposició del DOGV')}[proc.kind] }}</dd>
+      <dt>{{ _('Identificador') }}</dt><dd>{{ {'emp': 'id_emp', 'proc': 'id_proc', 'dogv': 'signatura'}[proc.kind] }} {{ proc.ext_id }}</dd>
+      {% if proc.ambito %}<dt>{{ _('Àmbit') }}</dt><dd>{{ proc.ambito }}</dd>{% endif %}
+      {% if proc.tipo %}<dt>{{ _('Procés') }}</dt><dd>{{ proc.tipo }}</dd>{% endif %}
+      {% if proc.provincia %}<dt>{{ _('Província') }}</dt><dd>{{ proc.provincia }}</dd>{% endif %}
+      <dt>{{ _('Òrgan') }}</dt><dd>{{ proc.organo or '—' }}</dd>
+      <dt>{{ _('Vist') }}</dt><dd>{{ proc.first_date | fecha }}{% if proc.last_date != proc.first_date %} – {{ proc.last_date | fecha }}{% endif %}</dd>
+      {% if up %}<dt>{{ _('La teua marca') }}</dt><dd>{{ _(labels[up.status]) }} {{ _('des del %(dia)s', dia=up.since | fechahora) }}{% if via %} ({{ _('filtre «%(nom)s»', nom=via.name) }}){% endif %}</dd>{% endif %}
+      {% if matches %}<dt>{{ _('Els teus filtres') }}</dt><dd>{% for m in matches %}<span class="tag filtro">🏷 {{ m }}</span> {% endfor %}</dd>{% endif %}
     </dl>
-    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">{{ 'Obrir en el DOGV' if proc.kind == 'dogv' else 'Obrir en la seu' }} ↗</a></div>
+    <div class="actions"><a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">{{ _('Obrir en el DOGV') if proc.kind == 'dogv' else _('Obrir en la seu') }} ↗</a></div>
   </section>
   <section class="card">
-    <h2>{{ 'Publicació' if proc.kind == 'dogv' else 'Fases publicades' }} ({{ entries | length }})</h2>
+    <h2>{{ _('Publicació') if proc.kind == 'dogv' else _('Fases publicades') }} ({{ entries | length }})</h2>
     <ul class="timeline">
       {% for e in entries %}
         <li>
           <div class="when"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a>
-            {% if e.source == 'dogv' %}<span class="tag src-dogv">DOGV</span>{% elif e.etapa %} · etapa {{ e.etapa }}{% endif %}</div>
-          <div><b>{{ e.fase or 'Novetat' }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}</div>
+            {% if e.source == 'dogv' %}<span class="tag src-dogv">DOGV</span>{% elif e.etapa %} · {{ _('etapa %(n)s', n=e.etapa) }}{% endif %}</div>
+          <div><b>{{ e.fase or _('Novetat') }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}</div>
           {% if e.title != proc.title %}<div class="small muted">{{ e.title }}</div>{% endif %}
-          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">{{ 'DOGV' if e.source == 'dogv' else 'Seu' }} ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
+          <div class="small"><a href="{{ e.url }}" target="_blank" rel="noopener">{{ 'DOGV' if e.source == 'dogv' else _('Seu') }} ↗</a> · <a href="/correos/{{ e.mid }}">{{ e.subject }}</a></div>
         </li>
       {% endfor %}
     </ul>
-    {% if proc.kind != 'dogv' %}<p class="muted small">Només apareixen les fases dels butlletins que té Pregó. Per a les anteriors, mira la fitxa de la seu o importa els butlletins antics. Les disposicions del DOGV que citen esta convocatòria (mateix número, òrgan i cos) s'hi afigen soles.</p>{% endif %}
+    {% if proc.kind != 'dogv' %}<p class="muted small">{{ _("Només apareixen les fases dels butlletins que té Pregó. Per a les anteriors, mira la fitxa de la seu o importa els butlletins antics. Les disposicions del DOGV que citen esta convocatòria (mateix número, òrgan i cos) s'hi afigen soles.") }}</p>{% endif %}
   </section>
 </div>
 {% endblock %}

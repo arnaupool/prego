@@ -10,7 +10,8 @@ from email.utils import formataddr, make_msgid
 
 import httpx
 
-from . import db
+from . import db, i18n
+from .i18n import _, ngettext
 
 log = logging.getLogger("prego.notify")
 TG_LIMIT = 3900          # Telegram corta en 4096 caracteres
@@ -135,16 +136,16 @@ def _headline(r) -> tuple[str, str]:
 
 
 def _link_label(r) -> str:
-    return "DOGV" if r["source"] == "dogv" else "Seu"
+    return "DOGV" if r["source"] == "dogv" else _("Seu")
 
 
 def _tg_entry(r) -> str:
-    late = f" <i>(butlletí del {fmt_date(r['bulletin_date'])})</i>" if r["late"] else ""
+    late = f" <i>({_('butlletí del %(dia)s', dia=fmt_date(r['bulletin_date']))})</i>" if r["late"] else ""
     title, doc = _headline(r)
     lines = [f"<b>{html.escape(title)}</b>{late}"]
     if _where(r):
         lines.append(html.escape(_where(r)))
-    lines.append(f"➡️ {html.escape(r['fase'] or 'Novetat')}")
+    lines.append(f"➡️ {html.escape(r['fase'] or _('Novetat'))}")
     if doc:
         lines.append(f"📰 {html.escape(doc)}")
     links = [f'<a href="{html.escape(r["url"])}">{_link_label(r)}</a>']
@@ -155,7 +156,8 @@ def _tg_entry(r) -> str:
 
 
 def candidate_buttons(pid: int) -> list[list[dict]]:
-    row = [{"text": "📌 Seguir", "callback_data": f"s:{pid}"}, {"text": "🙈 Ignorar", "callback_data": f"i:{pid}"}]
+    row = [{"text": "📌 " + _("Seguir"), "callback_data": f"s:{pid}"},
+           {"text": "🙈 " + _("Ignorar"), "callback_data": f"i:{pid}"}]
     return [row]
 
 
@@ -172,47 +174,49 @@ def send_digest_telegram(user, rows: list) -> None:
     updates, cands = _group(rows)
     chat = user["tg_chat_id"]
     if updates:
-        blocks = [f"📌 <b>Novetats dels processos que segueixes</b> ({len(updates)})"] + [_tg_entry(r) for r in updates]
+        blocks = [f"📌 <b>{_('Novetats dels processos que segueixes')}</b> ({len(updates)})"] + [_tg_entry(r) for r in updates]
         for text in chunks(blocks):
             send_telegram(chat, text)
     if not cands:
         return
     if len(cands) > MAX_CANDIDATE_MSGS:
-        blocks = [f"🔎 <b>{len(cands)} coincidències noves amb els teus filtres</b>"]
+        blocks = [f"🔎 <b>{_('%(n)s coincidències noves amb els teus filtres', n=len(cands))}</b>"]
         blocks += [_tg_entry(rs[-1]) for rs in cands.values()]
         if public_url():
-            blocks.append(f'Tria quins vols seguir en <a href="{public_url()}/procesos?estado=candidato">Pregó</a>.')
+            blocks.append(_('Tria quins vols seguir en <a href="%(url)s">Pregó</a>.',
+                            url=f"{public_url()}/procesos?estado=candidato"))
         for text in chunks(blocks):
             send_telegram(chat, text)
         return
     n = len(cands)
-    head = "1 coincidència nova" if n == 1 else f"{n} coincidències noves"
-    send_telegram(chat, f"🔎 <b>{head} amb els teus filtres</b>")
+    head = ngettext("%(num)s coincidència nova amb els teus filtres",
+                    "%(num)s coincidències noves amb els teus filtres", n)
+    send_telegram(chat, f"🔎 <b>{head}</b>")
     for pid, rs in cands.items():
         text = "\n\n".join(_tg_entry(r) for r in rs)
         if rs[0]["filter_name"]:
-            text += f"\n🏷 Filtre: {html.escape(rs[0]['filter_name'])}"
+            text += "\n🏷 " + _("Filtre: %(nom)s", nom=html.escape(rs[0]["filter_name"]))
         following = rs[0]["status"] == "siguiendo"
-        send_telegram(chat, text + ("\n✅ Ja el segueixes" if following else ""),
+        send_telegram(chat, text + ("\n✅ " + _("Ja el segueixes") if following else ""),
                       None if following else candidate_buttons(pid))
 
 
 def _mail_entry(r) -> str:
-    late = f' <span style="color:#888">(butlletí del {fmt_date(r["bulletin_date"])})</span>' if r["late"] else ""
+    late = f' <span style="color:#888">({_("butlletí del %(dia)s", dia=fmt_date(r["bulletin_date"]))})</span>' if r["late"] else ""
     title, doc = _headline(r)
-    links = [f'<a href="{html.escape(r["url"])}">{"Vore-ho en el DOGV" if r["source"] == "dogv" else "Vore-ho en la seu"}</a>']
+    links = [f'<a href="{html.escape(r["url"])}">{_("Vore-ho en el DOGV") if r["source"] == "dogv" else _("Vore-ho en la seu")}</a>']
     if process_link(r["pid"]):
-        label = "Seguir o ignorar en Pregó" if r["reason"] == "candidato" else "Vore-ho en Pregó"
+        label = _("Seguir o ignorar en Pregó") if r["reason"] == "candidato" else _("Vore-ho en Pregó")
         links.append(f'<a href="{html.escape(process_link(r["pid"]))}">{label}</a>')
     where = f'<div style="color:#555">{html.escape(_where(r))}</div>' if _where(r) else ""
     doc_html = f'<div style="color:#555">📰 {html.escape(doc)}</div>' if doc else ""
     return (f'<li style="margin-bottom:12px"><b>{html.escape(title)}</b>{late}{where}'
-            f'<div>➡️ {html.escape(r["fase"] or "Novetat")}</div>{doc_html}<div>{" · ".join(links)}</div></li>')
+            f'<div>➡️ {html.escape(r["fase"] or _("Novetat"))}</div>{doc_html}<div>{" · ".join(links)}</div></li>')
 
 
 def _text_entry(r) -> str:
     title, doc = _headline(r)
-    parts = [f"- {title}", f"  {_where(r)}" if _where(r) else "", f"  Fase: {r['fase'] or 'Novetat'}",
+    parts = [f"- {title}", f"  {_where(r)}" if _where(r) else "", _("  Fase: %(fase)s", fase=r["fase"] or _("Novetat")),
              f"  {doc}" if doc else "", f"  {r['url']}"]
     return "\n".join(p for p in parts if p)
 
@@ -221,17 +225,17 @@ def send_digest_email(user, rows: list) -> None:
     updates, cands = _group(rows)
     flat_cands = [r for rs in cands.values() for r in rs]
     n = len(updates) + len(cands)
-    subject = f"Pregó: {n} {'novetat' if n == 1 else 'novetats'}"
+    subject = "Pregó: " + ngettext("%(num)s novetat", "%(num)s novetats", n)
     html_parts, text_parts = [], []
     if updates:
-        html_parts.append(f"<h3>📌 Processos que segueixes ({len(updates)})</h3><ul>"
+        html_parts.append(f"<h3>📌 {_('Processos que segueixes')} ({len(updates)})</h3><ul>"
                           + "".join(_mail_entry(r) for r in updates) + "</ul>")
-        text_parts.append("PROCESSOS QUE SEGUEIXES\n" + "\n".join(_text_entry(r) for r in updates))
+        text_parts.append(_("Processos que segueixes").upper() + "\n" + "\n".join(_text_entry(r) for r in updates))
     if flat_cands:
-        html_parts.append(f"<h3>🔎 Encaixen amb els teus filtres ({len(cands)})</h3><ul>"
+        html_parts.append(f"<h3>🔎 {_('Encaixen amb els teus filtres')} ({len(cands)})</h3><ul>"
                           + "".join(_mail_entry(r) for r in flat_cands) + "</ul>")
-        text_parts.append("ENCAIXEN AMB ELS TEUS FILTRES\n" + "\n".join(_text_entry(r) for r in flat_cands))
-    foot = f'<p style="color:#888;font-size:12px">Pregó · <a href="{public_url()}/ajustes?tab=avisos">Configuració dels avisos</a></p>' \
+        text_parts.append(_("Encaixen amb els teus filtres").upper() + "\n" + "\n".join(_text_entry(r) for r in flat_cands))
+    foot = f'<p style="color:#888;font-size:12px">Pregó · <a href="{public_url()}/ajustes?tab=avisos">{_('Configuració dels avisos')}</a></p>' \
         if public_url() else '<p style="color:#888;font-size:12px">Pregó</p>'
     body = ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;max-width:700px">'
             + "".join(html_parts) + foot + "</div>")
@@ -239,16 +243,21 @@ def send_digest_email(user, rows: list) -> None:
 
 
 def send_digest(user) -> str:
-    """Envia el que hi ha pendent pels canals actius. Torna un text per als registres."""
+    """Envia el que hi ha pendent pels canals actius, en l'idioma de la persona. Torna un text per a la web."""
+    with i18n.using(user["lang"]):
+        return _send_digest(user)
+
+
+def _send_digest(user) -> str:
     rows = pending(user["id"])
     rows = [r for r in rows if not (r["reason"] == "candidato" and r["status"] == "ignorado")]
     ids = [r["nid"] for r in pending(user["id"])]
     if not ids:
-        return "no hi ha res pendent"
+        return _("no hi ha res pendent")
     sent, errors = [], []
     if not rows:  # solo quedaban candidatos ya ignorados
         _mark_sent(ids)
-        return "no hi ha res pendent"
+        return _("no hi ha res pendent")
     if user["notify_telegram"] and user["tg_chat_id"]:
         try:
             send_digest_telegram(user, rows)
@@ -258,17 +267,17 @@ def send_digest(user) -> str:
     if user["notify_email"] and user["email"]:
         try:
             send_digest_email(user, rows)
-            sent.append("correu")
+            sent.append(_("correu"))
         except Exception as e:  # noqa: BLE001
-            errors.append(f"correu: {e}")
+            errors.append(_("correu: %(error)s", error=e))
     if sent:
         _mark_sent(ids)
     for err in errors:
         db.event("error", f"Resum de {user['username']} — {err}")
     if sent:
         db.event("info", f"Resum enviat a {user['username']} ({', '.join(sent)}): {len(rows)} novetats")
-        return "enviat per " + ", ".join(sent)
-    return "sense cap canal disponible" if not errors else "no s'ha pogut enviar"
+        return _("enviat per %(canals)s", canals=", ".join(sent))
+    return _("sense cap canal disponible") if not errors else _("no s'ha pogut enviar")
 
 
 def _mark_sent(ids: list[int]) -> None:
@@ -278,35 +287,44 @@ def _mark_sent(ids: list[int]) -> None:
 
 # ------------------------------------------------------------------ alertas y pruebas
 
-def alert_admins(message: str) -> None:
+def alert_admins(message: str, **variables) -> None:
+    """message: text en valencià amb %(variables)s. Cada administrador el rep en el seu idioma; una variable
+    que siga una funció es crida dins de l'idioma de qui la rep (per a llistes amb parts traduïbles)."""
     for u in db.all("SELECT * FROM users WHERE is_admin = 1"):
         try:
-            if u["notify_telegram"] and u["tg_chat_id"]:
-                send_telegram(u["tg_chat_id"], "⚠️ <b>Pregó</b>\n" + html.escape(message))
-            if u["notify_email"] and u["email"]:
-                send_email(u["email"], "Pregó: avís del sistema", message,
-                           f"<p>⚠️ {html.escape(message)}</p>")
+            with i18n.using(u["lang"]):
+                text = _(message, **{k: (v() if callable(v) else v) for k, v in variables.items()})
+                if u["notify_telegram"] and u["tg_chat_id"]:
+                    send_telegram(u["tg_chat_id"], "⚠️ <b>Pregó</b>\n" + html.escape(text))
+                if u["notify_email"] and u["email"]:
+                    send_email(u["email"], _("Pregó: avís del sistema"), text,
+                               f"<p>⚠️ {html.escape(text)}</p>")
         except Exception as e:  # noqa: BLE001
             log.warning("No s'ha pogut avisar %s: %s", u["username"], e)
 
 
 def send_test(user) -> list[str]:
+    with i18n.using(user["lang"]):
+        return _send_test(user)
+
+
+def _send_test(user) -> list[str]:
     results = []
     if user["tg_chat_id"]:
         try:
-            send_telegram(user["tg_chat_id"], "✅ Prova de Pregó: els avisos per Telegram funcionen.")
-            results.append("Telegram: enviat")
+            send_telegram(user["tg_chat_id"], "✅ " + _("Prova de Pregó: els avisos per Telegram funcionen."))
+            results.append(_("Telegram: enviat"))
         except Exception as e:  # noqa: BLE001
             results.append(f"Telegram: {e}")
     else:
-        results.append("Telegram: no està connectat (Configuració → Avisos)")
+        results.append(_("Telegram: no està connectat (Configuració → Avisos)"))
     if user["email"]:
         try:
-            send_email(user["email"], "Pregó: prova", "Els avisos per correu funcionen.",
-                       "<p>✅ Els avisos per correu de Pregó funcionen.</p>")
-            results.append("Correu: enviat")
+            send_email(user["email"], _("Pregó: prova"), _("Els avisos per correu funcionen."),
+                       "<p>✅ " + _("Els avisos per correu de Pregó funcionen.") + "</p>")
+            results.append(_("Correu: enviat"))
         except Exception as e:  # noqa: BLE001
-            results.append(f"Correu: {e}")
+            results.append(_("Correu: %(error)s", error=e))
     else:
-        results.append("Correu: sense adreça")
+        results.append(_("Correu: sense adreça"))
     return results

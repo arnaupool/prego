@@ -8,7 +8,8 @@ from datetime import datetime
 
 import httpx
 
-from . import db, imap_client, notify, tracking
+from . import db, i18n, imap_client, notify, tracking
+from .i18n import _
 from .config import TZ
 
 log = logging.getLogger("prego.background")
@@ -116,6 +117,16 @@ async def telegram_loop() -> None:
 
 
 def handle_update(upd: dict) -> None:
+    """Respon en l'idioma de la persona connectada o, si no n'hi ha, en el del seu Telegram."""
+    src = upd.get("message") or upd.get("callback_query") or {}
+    chat = (src.get("chat") or (src.get("message") or {}).get("chat") or {})
+    user = db.one("SELECT lang FROM users WHERE tg_chat_id = ?", (str(chat.get("id", "")),)) if chat else None
+    lang = user["lang"] if user else i18n.from_accept_language((src.get("from") or {}).get("language_code"))
+    with i18n.using(lang):
+        _handle_update(upd)
+
+
+def _handle_update(upd: dict) -> None:
     if "message" in upd:
         msg = upd["message"]
         chat_id = str(msg["chat"]["id"])
@@ -128,16 +139,17 @@ def handle_update(upd: dict) -> None:
                 db.run("UPDATE users SET tg_chat_id = NULL, notify_telegram = 0 WHERE tg_chat_id = ?", (chat_id,))
                 db.run("UPDATE users SET tg_chat_id = ?, tg_name = ?, tg_link_code = NULL, notify_telegram = 1"
                        " WHERE id = ?", (chat_id, name, user["id"]))
-                notify.send_telegram(chat_id, f"✅ Connectat amb l'usuari <b>{html.escape(user['username'])}</b> "
-                                              "de Pregó. Ací rebràs els teus resums.")
+                with i18n.using(user["lang"]):
+                    notify.send_telegram(chat_id, "✅ " + _("Connectat amb l'usuari <b>%(nom)s</b> de Pregó. Ací rebràs "
+                                                         "els teus resums.", nom=html.escape(user["username"])))
                 return
         user = db.one("SELECT * FROM users WHERE tg_chat_id = ?", (chat_id,))
         if user:
-            notify.send_telegram(chat_id, "Ací t'arriben els resums de Pregó. Els filtres i els processos es "
-                                          "gestionen en la web.")
+            notify.send_telegram(chat_id, _("Ací t'arriben els resums de Pregó. Els filtres i els processos es "
+                                            "gestionen en la web."))
         else:
-            notify.send_telegram(chat_id, "Este xat no està connectat. Entra en Pregó → Configuració → Avisos "
-                                          "i prem «Connectar el meu Telegram».")
+            notify.send_telegram(chat_id, _("Este xat no està connectat. Entra en Pregó → Configuració → Avisos "
+                                            "i prem «Connectar el meu Telegram»."))
         return
     cb = upd.get("callback_query")
     if not cb:
@@ -145,16 +157,17 @@ def handle_update(upd: dict) -> None:
     chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else ""
     user = db.one("SELECT * FROM users WHERE tg_chat_id = ?", (chat_id,))
     data = cb.get("data") or ""
-    answer = "No reconec este xat"
+    answer = _("No reconec este xat")
     if user and ":" in data:
-        action, _, pid = data.partition(":")
+        action, _sep, pid = data.partition(":")
         proc = db.one("SELECT * FROM processes WHERE id = ?", (int(pid),)) if pid.isdigit() else None
         if proc:
             status = {"s": "siguiendo", "i": "ignorado", "u": None}.get(action, "x")
             if status != "x":
                 tracking.set_status(user["id"], proc["id"], status)
-                answer = {"siguiendo": "📌 El segueixes", "ignorado": "🙈 Ignorat", None: "S'ha llevat la marca"}[status]
-                buttons = ([[{"text": "↩️ Desfer", "callback_data": f"u:{proc['id']}"}]] if status
+                answer = {"siguiendo": "📌 " + _("El segueixes"), "ignorado": "🙈 " + _("Ignorat"),
+                          None: _("S'ha llevat la marca")}[status]
+                buttons = ([[{"text": "↩️ " + _("Desfer"), "callback_data": f"u:{proc['id']}"}]] if status
                            else notify.candidate_buttons(proc["id"]))
                 try:
                     notify.telegram_api("editMessageReplyMarkup", {

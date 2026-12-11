@@ -12,7 +12,7 @@
     <div class="body">
       <div class="title"><a href="/procesos/{{ r.pid }}">{{ r.title }}</a></div>
       {% if r.source == 'dogv' and r.kind != 'dogv' %}
-        <div class="meta linked">↳ {{ 'Processos' if r.also | length > 1 else 'Procés' }} del PROP:
+        <div class="meta linked">↳ {{ _('Processos del PROP:') if r.also | length > 1 else _('Procés del PROP:') }}
           {% for p in r.also %}<a href="/procesos/{{ p.pid }}">{{ p.ptitle }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>
       {% elif not by_organ %}
       <div class="meta">
@@ -20,9 +20,9 @@
       </div>
       {% endif %}
       <div>
-        <span class="tag fase">{{ r.fase or 'Novetat' }}</span>
+        <span class="tag fase">{{ r.fase or _('Novetat') }}</span>
         {% for h in hits %}<span class="tag filtro">🏷 {{ h }}</span> {% endfor %}
-        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">{{ 'DOGV' if r.source == 'dogv' else 'Seu' }} ↗</a>
+        <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">{{ 'DOGV' if r.source == 'dogv' else _('Seu') }} ↗</a>
       </div>
     </div>
     <div class="side">
@@ -35,9 +35,9 @@
 {% macro pager(p, pages, base) %}
 {% if pages > 1 %}
 <div class="pager">
-  {% if p > 1 %}<a class="btn small" href="{{ base }}p={{ p - 1 }}">← Anterior</a>{% endif %}
-  <span class="muted small">Pàgina {{ p }} de {{ pages }}</span>
-  {% if p < pages %}<a class="btn small" href="{{ base }}p={{ p + 1 }}">Següent →</a>{% endif %}
+  {% if p > 1 %}<a class="btn small" href="{{ base }}p={{ p - 1 }}">← {{ _('Anterior') }}</a>{% endif %}
+  <span class="muted small">{{ _('Pàgina %(p)s de %(n)s', p=p, n=pages) }}</span>
+  {% if p < pages %}<a class="btn small" href="{{ base }}p={{ p + 1 }}">{{ _('Següent') }} →</a>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}

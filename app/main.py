@@ -17,7 +17,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, background, basemap, db, filters, geo, imap_client, ingest, notify, tracking
+from . import auth, background, basemap, db, filters, geo, i18n, imap_client, ingest, notify, tracking
+from .i18n import N_, _, ngettext
 from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
 
@@ -28,9 +29,13 @@ HERE = Path(__file__).parent
 PER_PAGE = 50
 NEW_DAYS = 30  # durant quants dies es marca com a «nou» un àmbit o tipus
 
-WEEKDAYS = ("dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge")
-MONTHS = ("gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre",
-          "novembre", "desembre")
+WEEKDAYS = {"va": ("dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"),
+            "es": ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")}
+MONTHS = {"va": ("gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre",
+                 "novembre", "desembre"),
+          "es": ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+                 "octubre", "noviembre", "diciembre")}
+THEMES = ("auto", "light", "dark")
 
 
 @asynccontextmanager
@@ -59,17 +64,23 @@ def fmt_dt(iso: str | None) -> str:
 
 
 def long_date(iso: str | None) -> str:
-    """«dijous, 10 de desembre de 2026»"""
+    """«dijous, 10 de desembre de 2026» / «jueves, 10 de diciembre de 2026»"""
     if not iso:
         return "—"
     d = date.fromisoformat(iso[:10])
-    month = MONTHS[d.month - 1]
-    de = "d'" if month[0] in "aeiou" else "de "
-    return f"{WEEKDAYS[d.weekday()]}, {d.day} {de}{month} de {d.year}"
+    lang = i18n.lang()
+    month = MONTHS[lang][d.month - 1]
+    de = "d'" if lang == "va" and month[0] in "aeiou" else "de "
+    return f"{WEEKDAYS[lang][d.weekday()]}, {d.day} {de}{month} de {d.year}"
 
 
 templates.env.filters.update(fecha=notify.fmt_date, fechahora=fmt_dt, llarga=long_date)
-templates.env.globals.update(version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS)
+templates.env.globals.update(version=VERSION, commit=COMMIT[:7], labels=tracking.LABELS, langs=i18n.LANGS,
+                             html_lang=lambda: i18n.HTML_LANG[i18n.lang()], current_lang=i18n.lang)
+templates.env.add_extension("jinja2.ext.i18n")
+templates.env.policies["ext.i18n.trimmed"] = True
+templates.env.install_gettext_callables(  # type: ignore[attr-defined]
+    i18n.translate, lambda s, p, n: i18n.translate(s if n == 1 else p), newstyle=True)
 
 PUBLIC = {"/login", "/static/style.css", "/static/icon.svg", "/manifest.webmanifest"}
 
@@ -86,6 +97,7 @@ async def guard(request: Request, call_next):
             return Response("Origen no permés", status_code=403)
     user = auth.user_from_session(request.cookies.get(auth.COOKIE))
     request.state.user = user
+    i18n.set_lang(user["lang"] if user else i18n.from_accept_language(request.headers.get("accept-language")))
     if user is None and path not in PUBLIC and not path.startswith("/static/"):
         if request.headers.get("hx-request"):
             return Response(status_code=401, headers={"HX-Redirect": "/login"})
@@ -109,9 +121,21 @@ def back(url: str, ok: str = "", err: str = "") -> RedirectResponse:
     return RedirectResponse(url + (f"#{anchor}" if anchor else ""), status_code=303)
 
 
+@app.post("/preferencies")
+async def preferences(request: Request, theme: str = Form(""), lang: str = Form("")):
+    """Botons de la capçalera: tema (auto → clar → fosc) i idioma."""
+    uid = request.state.user["id"]
+    if theme in THEMES:
+        db.run("UPDATE users SET theme = ? WHERE id = ?", (theme, uid))
+    if lang in i18n.LANGS:
+        db.run("UPDATE users SET lang = ? WHERE id = ?", (lang, uid))
+    ref = urlparse(request.headers.get("referer") or "/")
+    return RedirectResponse(safe_next(ref.path + (f"?{ref.query}" if ref.query else "")), status_code=303)
+
+
 def require_admin(request: Request):
     if not request.state.user["is_admin"]:
-        raise HTTPException(403, "Només per a administradors")
+        raise HTTPException(403, _("Només per a administradors"))
 
 
 def safe_next(value: str | None) -> str:
@@ -130,7 +154,7 @@ async def login(request: Request, username: str = Form(""), password: str = Form
     user = auth.authenticate(username, password)
     if not user:
         await asyncio.sleep(1)
-        return back(f"/login?next={quote(safe_next(next))}", err="Usuari o contrasenya incorrectes")
+        return back(f"/login?next={quote(safe_next(next))}", err=_("Usuari o contrasenya incorrectes"))
     resp = RedirectResponse(safe_next(next), status_code=303)
     resp.set_cookie(auth.COOKIE, auth.make_session(user), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
@@ -206,7 +230,7 @@ def merge_dogv(items: list) -> list:
 
 # ------------------------------------------------------------------ inici: butlletí per dies
 
-VIEWS = {"tots": "Tots", "filtres": "Encaixen amb els meus filtres", "seguint": "Els que seguisc"}
+VIEWS = {"tots": N_("Tots"), "filtres": N_("Encaixen amb els meus filtres"), "seguint": N_("Els que seguisc")}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -222,7 +246,7 @@ async def home(request: Request, dia: str = "", ver: str = "tots"):
         else:
             before = [d for d in days if d < dia]
             current = before[-1] if before else days[0]
-            note = f"El {notify.fmt_date(dia)} no hi ha butlletí: es mostra el del {notify.fmt_date(current)}."
+            note = _("El %(dia)s no hi ha butlletí: es mostra el del %(altre)s.", dia=notify.fmt_date(dia), altre=notify.fmt_date(current))
     prev_day = next_day = None
     items, total = [], 0
     rules = user_rules(uid)
@@ -293,7 +317,7 @@ async def process_detail(request: Request, pid: int):
     uid = request.state.user["id"]
     proc = db.one("SELECT * FROM processes WHERE id = ?", (pid,))
     if not proc:
-        raise HTTPException(404, "No existeix eixe procés")
+        raise HTTPException(404, _("No existeix eixe procés"))
     entries = db.all(
         "SELECT e.*, m.subject, m.id AS mid FROM entries e JOIN emails m ON m.id = e.email_id"
         " WHERE e.process_id = ? ORDER BY e.bulletin_date DESC, e.email_id DESC, e.position DESC", (pid,))
@@ -356,7 +380,7 @@ async def map_data(request: Request, periode: str = geo.DEFAULT_PERIOD):
 async def map_municipality(request: Request, code: str, periode: str = geo.DEFAULT_PERIOD):
     mun = geo.municipalities().get(code)
     if not mun:
-        raise HTTPException(404, "No existeix eixe municipi")
+        raise HTTPException(404, _("No existeix eixe municipi"))
     key, rows = map_rows(request.state.user["id"], periode)
     items = geo.processes_in_period(rows)[0].get(code, [])
     if len(items) == 1:
@@ -370,7 +394,7 @@ async def map_municipality(request: Request, code: str, periode: str = geo.DEFAU
 async def map_loose(request: Request, periode: str = geo.DEFAULT_PERIOD):
     key, rows = map_rows(request.state.user["id"], periode)
     return templates.TemplateResponse(request, "_mapa_llista.html", {
-        "title": "Sense localitat", "subtitle": "Àmbit autonòmic, altres administracions o òrgan sense municipi",
+        "title": _("Sense localitat"), "subtitle": _("Àmbit autonòmic, altres administracions o òrgan sense municipi"),
         "items": geo.processes_in_period(rows)[1], "periode": key, "etiqueta": geo.period_label(key),
         "self_url": f"/mapa/sense?periode={key}"})
 
@@ -379,7 +403,7 @@ def map_process_fragment(request: Request, pid: int, back_url: str):
     uid = request.state.user["id"]
     proc = db.one("SELECT * FROM processes WHERE id = ?", (pid,))
     if not proc:
-        raise HTTPException(404, "No existeix eixe procés")
+        raise HTTPException(404, _("No existeix eixe procés"))
     entries = db.all("SELECT * FROM entries WHERE process_id = ?"
                      " ORDER BY bulletin_date DESC, email_id DESC, position DESC", (pid,))
     up = db.one("SELECT status FROM user_process WHERE user_id = ? AND process_id = ?", (uid, pid))
@@ -397,7 +421,7 @@ async def map_process(request: Request, pid: int, tornar: str = ""):
 @app.get("/mapa/osm.pmtiles")
 async def map_tiles():
     if not basemap.FILE.exists():
-        raise HTTPException(404, "Encara no s'ha descarregat el mapa de fons")
+        raise HTTPException(404, _("Encara no s'ha descarregat el mapa de fons"))
     return FileResponse(basemap.FILE, media_type="application/octet-stream",
                         headers={"Cache-Control": "private, max-age=86400"})
 
@@ -409,7 +433,7 @@ async def admin_map_download(request: Request):
         asyncio.create_task(basemap.download())
     if request.headers.get("hx-request"):
         return templates.TemplateResponse(request, "_mapa_estat.html", {"mapa": basemap.status() | {"running": True}})
-    return back(settings_url("mapa"), ok="S'ha començat a descarregar el mapa de fons")
+    return back(settings_url("mapa"), ok=_("S'ha començat a descarregar el mapa de fons"))
 
 
 @app.get("/admin/mapa/estat", response_class=HTMLResponse)
@@ -439,7 +463,7 @@ async def email_detail(request: Request, eid: int):
     uid = request.state.user["id"]
     mail = db.one("SELECT * FROM emails WHERE id = ?", (eid,))
     if not mail:
-        raise HTTPException(404, "No existeix eixe correu")
+        raise HTTPException(404, _("No existeix eixe correu"))
     rules = user_rules(uid)
     rows = entry_rows(uid, "e.email_id = ?", (eid,))
     return page(request, "correo.html", "correos", mail=mail,
@@ -450,7 +474,7 @@ def _mail_file(eid: int) -> Path:
     mail = db.one("SELECT raw_file FROM emails WHERE id = ?", (eid,))
     path = EMAILS_DIR / mail["raw_file"] if mail else None
     if not path or not path.exists():
-        raise HTTPException(404, "No es troba el fitxer del correu")
+        raise HTTPException(404, _("No es troba el fitxer del correu"))
     return path
 
 
@@ -513,14 +537,14 @@ async def filter_save(request: Request):
     fid = str(form.get("id", ""))
     if filters.is_empty(rule):
         return back(f"/filtros/{fid}" if fid else "/filtros/nuevo",
-                    err="Posa almenys un criteri (paraules, àmbit…)")
+                    err=_("Posa almenys un criteri (paraules, àmbit…)"))
     if fid.isdigit() and db.one("SELECT 1 FROM filters WHERE id = ? AND user_id = ?", (int(fid), uid)):
         db.run("UPDATE filters SET name = ?, rule = ? WHERE id = ?",
                (name, json.dumps(rule, ensure_ascii=False), int(fid)))
     else:
         db.run("INSERT INTO filters(user_id, name, rule, created_at) VALUES(?,?,?,?)",
                (uid, name, json.dumps(rule, ensure_ascii=False), db.now()))
-    return back("/filtros", ok=f"S'ha guardat el filtre «{name}»")
+    return back("/filtros", ok=_("S'ha guardat el filtre «%(nom)s»", nom=name))
 
 
 @app.post("/filtros/{fid}/activar")
@@ -532,7 +556,7 @@ async def filter_toggle(request: Request, fid: int):
 @app.post("/filtros/{fid}/borrar")
 async def filter_delete(request: Request, fid: int):
     db.run("DELETE FROM filters WHERE id = ? AND user_id = ?", (fid, request.state.user["id"]))
-    return back("/filtros", ok="S'ha esborrat el filtre")
+    return back("/filtros", ok=_("S'ha esborrat el filtre"))
 
 
 @app.post("/filtros/vista-previa", response_class=HTMLResponse)
@@ -553,9 +577,9 @@ async def filter_preview(request: Request):
 # ------------------------------------------------------------------ configuració (en pestanyes)
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-USER_TABS = {"avisos": "Avisos", "compte": "Compte"}
-ADMIN_TABS = {"bustia": "Bústia", "eixida": "Correu d'eixida", "bot": "Bot de Telegram", "general": "General",
-              "mapa": "Mapa de fons", "importar": "Importar", "registre": "Registre"}
+USER_TABS = {"avisos": N_("Avisos"), "compte": N_("Compte")}
+ADMIN_TABS = {"bustia": N_("Bústia"), "eixida": N_("Correu d'eixida"), "bot": N_("Bot de Telegram"), "general": N_("General"),
+              "mapa": N_("Mapa de fons"), "importar": N_("Importar"), "registre": N_("Registre")}
 
 
 def settings_url(tab: str) -> str:
@@ -610,28 +634,28 @@ async def settings_notify(request: Request, email: str = Form(""), notify_email:
     user = request.state.user
     email = email.strip()
     if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-        return back(settings_url("avisos"), err="L'adreça de correu no pareix vàlida")
+        return back(settings_url("avisos"), err=_("L'adreça de correu no pareix vàlida"))
     if not TIME_RE.match(digest_time):
-        return back(settings_url("avisos"), err="Hora no vàlida (format HH:MM)")
+        return back(settings_url("avisos"), err=_("Hora no vàlida (format HH:MM)"))
     db.run("UPDATE users SET email = ?, notify_email = ?, notify_telegram = ?, digest_time = ? WHERE id = ?",
            (email, int(bool(notify_email and email)), int(bool(notify_telegram and user["tg_chat_id"])),
             digest_time, user["id"]))
-    return back(settings_url("avisos"), ok="S'han guardat les preferències d'avisos")
+    return back(settings_url("avisos"), ok=_("S'han guardat les preferències d'avisos"))
 
 
 @app.post("/ajustes/password")
 async def settings_password(request: Request, current: str = Form(""), new: str = Form(""), repeat: str = Form("")):
     user = request.state.user
     if not auth.check_password(current, user["password_hash"]):
-        return back(settings_url("compte"), err="La contrasenya actual no és correcta")
+        return back(settings_url("compte"), err=_("La contrasenya actual no és correcta"))
     if new != repeat:
-        return back(settings_url("compte"), err="Les contrasenyes noves no coincidixen")
+        return back(settings_url("compte"), err=_("Les contrasenyes noves no coincidixen"))
     try:
         auth.set_password(user["id"], new)
     except ValueError as e:
         return back(settings_url("compte"), err=str(e))
     fresh = db.one("SELECT * FROM users WHERE id = ?", (user["id"],))
-    resp = back(settings_url("compte"), ok="S'ha canviat la contrasenya")
+    resp = back(settings_url("compte"), ok=_("S'ha canviat la contrasenya"))
     resp.set_cookie(auth.COOKIE, auth.make_session(fresh), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
     return resp
@@ -641,9 +665,9 @@ async def settings_password(request: Request, current: str = Form(""), new: str 
 async def telegram_link(request: Request):
     """Genera un enllaç nou (per si l'anterior s'ha compartit o no funciona)."""
     if not db.get_setting("telegram_bot_username"):
-        return back(settings_url("avisos"), err="El bot de Telegram encara no està configurat (ho fa un administrador)")
+        return back(settings_url("avisos"), err=_("El bot de Telegram encara no està configurat (ho fa un administrador)"))
     db.run("UPDATE users SET tg_link_code = ? WHERE id = ?", (secrets.token_urlsafe(12), request.state.user["id"]))
-    return back(settings_url("avisos") + "#telegram", ok="S'ha generat un enllaç nou")
+    return back(settings_url("avisos") + "#telegram", ok=_("S'ha generat un enllaç nou"))
 
 
 @app.get("/ajustes/telegram/estat")
@@ -658,7 +682,7 @@ async def telegram_status(request: Request):
 async def telegram_unlink(request: Request):
     db.run("UPDATE users SET tg_chat_id = NULL, tg_name = NULL, tg_link_code = NULL, notify_telegram = 0 WHERE id = ?",
            (request.state.user["id"],))
-    return back(settings_url("avisos"), ok="S'ha desconnectat Telegram")
+    return back(settings_url("avisos"), ok=_("S'ha desconnectat Telegram"))
 
 
 @app.post("/ajustes/prueba")
@@ -670,7 +694,7 @@ async def settings_test(request: Request):
 @app.post("/ajustes/enviar-ahora")
 async def settings_send_now(request: Request):
     result = await asyncio.to_thread(notify.send_digest, request.state.user)
-    return back(settings_url("avisos"), ok=f"Resum: {result}")
+    return back(settings_url("avisos"), ok=_("Resum: %(resultat)s", resultat=result))
 
 
 # ------------------------------------------------------------------ administració
@@ -688,7 +712,7 @@ async def admin_mailbox(request: Request, imap_host: str = Form(""), imap_port: 
                         poll_minutes: str = Form("30")):
     require_admin(request)
     if not imap_port.strip().isdigit() or not poll_minutes.strip().isdigit():
-        return back(settings_url("bustia"), err="El port i l'interval han de ser números")
+        return back(settings_url("bustia"), err=_("El port i l'interval han de ser números"))
     old = (db.get_setting("imap_host"), db.get_setting("imap_user"), db.get_setting("imap_folder"))
     _save("imap_host", imap_host)
     _save("imap_port", imap_port)
@@ -699,7 +723,7 @@ async def admin_mailbox(request: Request, imap_host: str = Form(""), imap_port: 
     if old != (db.get_setting("imap_host"), db.get_setting("imap_user"), db.get_setting("imap_folder")):
         db.set_setting("imap_uidvalidity", "")  # una altra bústia: començar des del principi
     background.request_check()
-    return back(settings_url("bustia"), ok="S'ha guardat la bústia; es comprovarà de seguida")
+    return back(settings_url("bustia"), ok=_("S'ha guardat la bústia; es comprovarà de seguida"))
 
 
 @app.post("/admin/buzon/probar")
@@ -709,7 +733,7 @@ async def admin_mailbox_test(request: Request):
         msg = await asyncio.to_thread(imap_client.test_connection)
         return back(settings_url("bustia"), ok=msg)
     except Exception as e:  # noqa: BLE001
-        return back(settings_url("bustia"), err=f"No s'ha pogut connectar: {e}")
+        return back(settings_url("bustia"), err=_("No s'ha pogut connectar: %(error)s", error=e))
 
 
 @app.post("/admin/buzon/comprobar")
@@ -717,10 +741,10 @@ async def admin_mailbox_check(request: Request):
     require_admin(request)
     summary = await background.check_mail()
     if summary is None:
-        err = db.get_setting("imap_last_error") or "La bústia no està configurada"
+        err = db.get_setting("imap_last_error") or _("La bústia no està configurada")
         return back(settings_url("bustia"), err=err)
-    return back(settings_url("bustia"), ok="Comprovat: {leidos} correus nous, {boletines} butlletins, "
-                                           "{duplicados} repetits, {otros} que no són butlletins".format(**summary))
+    return back(settings_url("bustia"), ok=_("Comprovat: %(leidos)s correus nous, %(boletines)s butlletins, %(duplicados)s repetits, "
+                                             "%(otros)s que no són butlletins", **summary))
 
 
 @app.post("/admin/smtp")
@@ -731,7 +755,7 @@ async def admin_smtp(request: Request, smtp_host: str = Form(""), smtp_port: str
     _save("smtp_port", smtp_port)
     _save("smtp_user", smtp_user)
     _save("smtp_password", smtp_password.replace(" ", ""), keep_if_empty=True)
-    return back(settings_url("eixida"), ok="S'ha guardat el correu d'eixida")
+    return back(settings_url("eixida"), ok=_("S'ha guardat el correu d'eixida"))
 
 
 @app.post("/admin/telegram")
@@ -739,15 +763,15 @@ async def admin_telegram(request: Request, telegram_token: str = Form("")):
     require_admin(request)
     token = telegram_token.strip()
     if not token:
-        return back(settings_url("bot"), err="Apega el token que et dona @BotFather")
+        return back(settings_url("bot"), err=_("Apega el token que et dona @BotFather"))
     try:
         me = await asyncio.to_thread(notify.telegram_api, "getMe", {}, token)
     except Exception as e:  # noqa: BLE001
-        return back(settings_url("bot"), err=f"Token no vàlid: {e}")
+        return back(settings_url("bot"), err=_("Token no vàlid: %(error)s", error=e))
     db.set_setting("telegram_token", token)
     db.set_setting("telegram_bot_username", me.get("username", ""))
-    return back(settings_url("bot"), ok=f"S'ha connectat el bot @{me.get('username')}. Ara cada persona ha de "
-                                       "connectar el seu xat en Configuració → Avisos")
+    return back(settings_url("bot"), ok=_("S'ha connectat el bot @%(bot)s. Ara cada persona ha de connectar el seu xat en "
+                                         "Configuració → Avisos", bot=me.get("username")))
 
 
 @app.post("/admin/telegram/quitar")
@@ -755,7 +779,7 @@ async def admin_telegram_remove(request: Request):
     require_admin(request)
     db.set_setting("telegram_token", "")
     db.set_setting("telegram_bot_username", "")
-    return back(settings_url("bot"), ok="S'ha desconnectat el bot")
+    return back(settings_url("bot"), ok=_("S'ha desconnectat el bot"))
 
 
 @app.post("/admin/general")
@@ -763,9 +787,9 @@ async def admin_general(request: Request, public_url: str = Form("")):
     require_admin(request)
     url = public_url.strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
-        return back(settings_url("general"), err="L'URL ha de començar per http:// o https://")
+        return back(settings_url("general"), err=_("L'URL ha de començar per http:// o https://"))
     db.set_setting("public_url", url)
-    return back(settings_url("general"), ok="S'ha guardat")
+    return back(settings_url("general"), ok=_("S'ha guardat"))
 
 
 @app.post("/admin/importar")
@@ -779,10 +803,10 @@ async def admin_import(request: Request, files: list[UploadFile]):
         res = await asyncio.to_thread(ingest.ingest, data, "subida", False)
         counts[res.status] = counts.get(res.status, 0) + 1
     others = counts["no_boletin"] + counts["error"]
-    msg = (f"S'han importat {counts['ok']} butlletins"
-           + (f", {counts['duplicado']} ja hi eren" if counts["duplicado"] else "")
-           + (f", {counts['vacio']} sense convocatòries" if counts["vacio"] else "")
-           + (f", {others} no eren butlletins" if others else ""))
+    msg = (_("S'han importat %(n)s butlletins", n=counts["ok"])
+           + (_(", %(n)s ja hi eren", n=counts["duplicado"]) if counts["duplicado"] else "")
+           + (_(", %(n)s sense convocatòries", n=counts["vacio"]) if counts["vacio"] else "")
+           + (_(", %(n)s no eren butlletins", n=others) if others else ""))
     return back(settings_url("importar"), ok=msg)
 
 
@@ -790,7 +814,7 @@ async def admin_import(request: Request, files: list[UploadFile]):
 async def admin_reparse(request: Request):
     require_admin(request)
     n = await asyncio.to_thread(ingest.reparse_all)
-    return back(settings_url("importar"), ok=f"S'han reanalitzat {n} butlletins")
+    return back(settings_url("importar"), ok=_("S'han reanalitzat %(n)s butlletins", n=n))
 
 
 # ------------------------------------------------------------------ usuaris
@@ -811,7 +835,7 @@ async def users_create(request: Request, username: str = Form(""), password: str
         auth.create_user(username, password, bool(is_admin))
     except ValueError as e:
         return back("/usuarios", err=str(e))
-    return back("/usuarios", ok=f"S'ha creat l'usuari «{username.strip()}»")
+    return back("/usuarios", ok=_("S'ha creat l'usuari «%(nom)s»", nom=username.strip()))
 
 
 def _admins() -> int:
@@ -825,7 +849,7 @@ async def users_password(request: Request, uid: int, password: str = Form("")):
         auth.set_password(uid, password)
     except ValueError as e:
         return back("/usuarios", err=str(e))
-    return back("/usuarios", ok="S'ha canviat la contrasenya i s'han tancat les seues sessions obertes")
+    return back("/usuarios", ok=_("S'ha canviat la contrasenya i s'han tancat les seues sessions obertes"))
 
 
 @app.post("/usuarios/{uid}/admin")
@@ -835,18 +859,18 @@ async def users_toggle_admin(request: Request, uid: int):
     if not target:
         raise HTTPException(404)
     if target["is_admin"] and _admins() <= 1:
-        return back("/usuarios", err="Ha de quedar almenys un administrador")
+        return back("/usuarios", err=_("Ha de quedar almenys un administrador"))
     db.run("UPDATE users SET is_admin = 1 - is_admin WHERE id = ?", (uid,))
-    return back("/usuarios", ok="S'ha canviat el rol")
+    return back("/usuarios", ok=_("S'ha canviat el rol"))
 
 
 @app.post("/usuarios/{uid}/borrar")
 async def users_delete(request: Request, uid: int):
     require_admin(request)
     if uid == request.state.user["id"]:
-        return back("/usuarios", err="No pots esborrar el teu propi usuari")
+        return back("/usuarios", err=_("No pots esborrar el teu propi usuari"))
     target = db.one("SELECT * FROM users WHERE id = ?", (uid,))
     if target and target["is_admin"] and _admins() <= 1:
-        return back("/usuarios", err="Ha de quedar almenys un administrador")
+        return back("/usuarios", err=_("Ha de quedar almenys un administrador"))
     db.run("DELETE FROM users WHERE id = ?", (uid,))
-    return back("/usuarios", ok="S'ha esborrat l'usuari amb els seus filtres i seguiments")
+    return back("/usuarios", ok=_("S'ha esborrat l'usuari amb els seus filtres i seguiments"))

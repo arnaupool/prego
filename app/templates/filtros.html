@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Filtres · Pregó{% endblock %}
+{% block title %}{{ _('Filtres') }} · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Filtres</h1><span class="muted">El que encaixe amb algun filtre actiu t'arriba com a <b>candidat</b> (una sola vegada per procés). Si el segueixes, t'arriben totes les seues fases.</span></div>
-  <a class="btn primary" href="/filtros/nuevo">+ Filtre nou</a>
+  <div><h1>{{ _('Filtres') }}</h1><span class="muted">{{ _("El que encaixe amb algun filtre actiu t'arriba com a <b>candidat</b> (una sola vegada per procés). Si el segueixes, t'arriben totes les seues fases.") }}</span></div>
+  <a class="btn primary" href="/filtros/nuevo">+ {{ _('Filtre nou') }}</a>
 </div>
 <div class="card">
   {% for f, desc in rows %}
     <div class="item">
       <div class="body">
-        <div class="title"><a href="/filtros/{{ f.id }}">{{ f.name }}</a> {% if not f.active %}<span class="tag">en pausa</span>{% endif %}</div>
+        <div class="title"><a href="/filtros/{{ f.id }}">{{ f.name }}</a> {% if not f.active %}<span class="tag">{{ _('en pausa') }}</span>{% endif %}</div>
         <div class="meta">{{ desc }}</div>
       </div>
       <div class="side actions" style="margin:0">
-        <form class="inline" method="post" action="/filtros/{{ f.id }}/activar"><button class="small">{{ 'Pausar' if f.active else 'Activar' }}</button></form>
-        <form class="inline" method="post" action="/filtros/{{ f.id }}/borrar" onsubmit="return confirm('Vols esborrar el filtre «{{ f.name }}»?')"><button class="small danger">Esborrar</button></form>
+        <form class="inline" method="post" action="/filtros/{{ f.id }}/activar"><button class="small">{{ _('Pausar') if f.active else _('Activar') }}</button></form>
+        <form class="inline" method="post" action="/filtros/{{ f.id }}/borrar" onsubmit='return confirm({{ _("Vols esborrar el filtre «%(nom)s»?", nom=f.name) | tojson }})'><button class="small danger">{{ _('Esborrar') }}</button></form>
       </div>
     </div>
   {% else %}
-    <div class="empty">No tens cap filtre. <a href="/filtros/nuevo">Crea'n un</a>: per exemple, paraules com <code>tecnic prevencio</code> o <code>A1-01</code>.</div>
+    <div class="empty">{{ _("No tens cap filtre. <a href=\"/filtros/nuevo\">Crea'n un</a>: per exemple, paraules com <code>tecnic prevencio</code> o <code>A1-01</code>.") }}</div>
   {% endfor %}
 </div>
 {% endblock %}

@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="ca-valencia">
+{% set theme = user.theme if user and user.theme in ("light", "dark") else "auto" %}
+<html lang="{{ html_lang() }}" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,17 +18,27 @@
   <div class="inner">
     <a class="brand" href="/"><img src="/static/icon.svg" alt="">Pregó</a>
     <nav class="main">
-      <a href="/" class="{{ 'on' if nav == 'inicio' }}">Inici</a>
-      <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}">Processos</a>
-      <a href="/mapa" class="{{ 'on' if nav == 'mapa' }}">Mapa</a>
-      <a href="/correos" class="{{ 'on' if nav == 'correos' }}">Correus</a>
-      <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">Filtres</a>
-      <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">Configuració</a>
-      {% if user.is_admin %}<a href="/usuarios" class="{{ 'on' if nav == 'usuarios' }}">Usuaris</a>{% endif %}
+      <a href="/" class="{{ 'on' if nav == 'inicio' }}">{{ _("Inici") }}</a>
+      <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}">{{ _("Processos") }}</a>
+      <a href="/mapa" class="{{ 'on' if nav == 'mapa' }}">{{ _("Mapa") }}</a>
+      <a href="/correos" class="{{ 'on' if nav == 'correos' }}">{{ _("Correus") }}</a>
+      <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">{{ _("Filtres") }}</a>
+      <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">{{ _("Configuració") }}</a>
+      {% if user.is_admin %}<a href="/usuarios" class="{{ 'on' if nav == 'usuarios' }}">{{ _("Usuaris") }}</a>{% endif %}
     </nav>
     <div class="who">
+      {% set next_theme = {"auto": "light", "light": "dark", "dark": "auto"}[theme] %}
+      {% set theme_names = {"auto": _("Tema automàtic"), "light": _("Tema clar"), "dark": _("Tema fosc")} %}
+      <form method="post" action="/preferencies" class="prefs">
+        <button class="small icon" name="theme" value="{{ next_theme }}"
+                title="{{ theme_names[theme] }}. {{ _('Canviar a: %(tema)s', tema=theme_names[next_theme]) }}"
+                aria-label="{{ theme_names[theme] }}">{{ {"auto": "◐", "light": "☀", "dark": "☾"}[theme] }}</button>
+        {% set other = "es" if current_lang() == "va" else "va" %}
+        <button class="small icon" name="lang" value="{{ other }}" lang="{{ 'es' if other == 'es' else 'ca' }}"
+                title="{{ langs[other] }}">{{ other | upper }}</button>
+      </form>
       <span>{{ user.username }}</span>
-      <form method="post" action="/logout"><button class="small">Eixir</button></form>
+      <form method="post" action="/logout"><button class="small">{{ _("Eixir") }}</button></form>
     </div>
   </div>
 </header>

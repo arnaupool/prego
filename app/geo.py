@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .filters import norm
+from .i18n import N_, _, ngettext
 
 DATA_DIR = Path(__file__).parent / "static" / "mapa"
 
@@ -105,7 +106,7 @@ def locate(organo: str, provincia: str = "") -> str | None:
 
 # ------------------------------------------------------------------ periodes i agregació per al mapa
 
-PERIODS = {"30d": "30 dies", "3m": "3 mesos", "6m": "6 mesos", "12m": "12 mesos", "tot": "Tot"}
+PERIODS = {"30d": N_("30 dies"), "3m": N_("3 mesos"), "6m": N_("6 mesos"), "12m": N_("12 mesos"), "tot": N_("Tot")}
 DEFAULT_PERIOD = "3m"
 _PERIOD_RE = re.compile(r"^(\d{1,3})([dm])$")
 
@@ -129,10 +130,12 @@ def parse_period(value: str, today: date) -> tuple[str, str | None]:
 
 
 def period_label(key: str) -> str:
-    if key in PERIODS:
-        return PERIODS[key] if key == "tot" else f"últims {PERIODS[key]}"
+    if key == "tot":
+        return _("Tot")
     n, unit = int(key[:-1]), key[-1]
-    return f"últims {n} {'dies' if unit == 'd' else ('mes' if n == 1 else 'mesos')}"
+    if unit == "d":
+        return ngettext("últim %(num)s dia", "últims %(num)s dies", n)
+    return ngettext("últim %(num)s mes", "últims %(num)s mesos", n)
 
 
 def processes_in_period(conn_rows: list) -> tuple[dict[str, list], list]:

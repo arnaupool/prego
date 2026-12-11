@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 {% from "_macros.html" import pager %}
-{% block title %}Correus · Pregó{% endblock %}
+{% block title %}{{ _('Correus') }} · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Correus</h1><span class="muted">Tots els butlletins rebuts o importats.</span></div>
+  <div><h1>{{ _('Correus') }}</h1><span class="muted">{{ _('Tots els butlletins rebuts o importats.') }}</span></div>
 </div>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th>Butlletí</th><th>Publicacions</th><th>Teues</th><th>Origen</th><th>Rebut</th></tr></thead>
+    <thead><tr><th>{{ _('Butlletí') }}</th><th>{{ _('Publicacions') }}</th><th>{{ _('Teues') }}</th><th>{{ _('Origen') }}</th><th>{{ _('Rebut') }}</th></tr></thead>
     <tbody>
     {% for m in rows %}
       <tr>
         <td><span class="tag {{ 'src-dogv' if m.kind == 'dogv' else 'src-prop' }}">{{ 'DOGV' if m.kind == 'dogv' else 'PROP' }}</span>
-          <a href="/correos/{{ m.id }}">{% if m.kind == 'dogv' %}DOGV núm. {{ m.number }} de {{ m.bulletin_date | fecha }}{% else %}{{ m.subject }}{% endif %}</a>
-          {% if m.status == 'vacio' %}<span class="tag err">sense convocatòries</span>{% endif %}
-          {% if m.unknown_links %}<span class="tag err">{{ m.unknown_links }} sense llegir</span>{% endif %}</td>
+          <a href="/correos/{{ m.id }}">{% if m.kind == 'dogv' %}{{ _('DOGV núm. %(n)s de %(dia)s', n=m.number, dia=m.bulletin_date | fecha) }}{% else %}{{ m.subject }}{% endif %}</a>
+          {% if m.status == 'vacio' %}<span class="tag err">{{ _('sense convocatòries') }}</span>{% endif %}
+          {% if m.unknown_links %}<span class="tag err">{{ _('%(n)s sense llegir', n=m.unknown_links) }}</span>{% endif %}</td>
         <td>{{ m.n_items }}</td>
         <td>{% if mine.get(m.id) %}<span class="tag siguiendo">{{ mine[m.id] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td>{{ 'Bústia' if m.source == 'imap' else 'Importat' }}</td>
+        <td>{{ _('Bústia') if m.source == 'imap' else _('Importat') }}</td>
         <td class="small muted">{{ m.received_at | fechahora }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="empty">Encara no hi ha correus.</td></tr>
+      <tr><td colspan="5" class="empty">{{ _('Encara no hi ha correus.') }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
-<p class="muted small">{{ total }} correus · «Teues» = publicacions de processos que segueixes o que són candidats.</p>
+<p class="muted small">{{ ngettext('%(num)s correu', '%(num)s correus', total) }} · {{ _('«Teues» = publicacions de processos que segueixes o que són candidats.') }}</p>
 {{ pager(p, pages, '/correos?') }}
 {% endblock %}

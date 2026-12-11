@@ -1,51 +1,51 @@
 {% extends "base.html" %}
-{% block title %}{{ f.name if f else 'Filtre nou' }} · Pregó{% endblock %}
+{% block title %}{{ f.name if f else _('Filtre nou') }} · Pregó{% endblock %}
 {% macro options(list, chosen) %}
-  {% for v in list %}<option value="{{ v.value }}" {{ 'selected' if v.value in chosen }}>{{ v.value }}{% if v.nou %} · 🆕 nou{% endif %}</option>{% endfor %}
+  {% for v in list %}<option value="{{ v.value }}" {{ 'selected' if v.value in chosen }}>{{ v.value }}{% if v.nou %} · 🆕 {{ _('nou') }}{% endif %}</option>{% endfor %}
 {% endmacro %}
 {% block content %}
-<p class="small"><a href="/filtros">← Filtres</a></p>
-<h1>{{ 'Editar el filtre' if f else 'Filtre nou' }}</h1>
-<p class="muted">Els criteris es combinen: s'han de complir tots els que ompligues. Sense majúscules ni accents: <code>tecnic</code> encaixa amb «Tècnic/a».</p>
+<p class="small"><a href="/filtros">← {{ _('Filtres') }}</a></p>
+<h1>{{ _('Editar el filtre') if f else _('Filtre nou') }}</h1>
+<p class="muted">{{ _("Els criteris es combinen: s'han de complir tots els que ompligues. Sense majúscules ni accents: <code>tecnic</code> encaixa amb «Tècnic/a».") }}</p>
 <div class="split even">
   <form class="card" id="ff" method="post" action="/filtros/guardar">
     <input type="hidden" name="id" value="{{ f.id if f else '' }}">
-    <label for="name">Nom</label>
-    <input id="name" type="text" name="name" value="{{ f.name if f else '' }}" placeholder="Prevenció de riscos" required>
+    <label for="name">{{ _('Nom') }}</label>
+    <input id="name" type="text" name="name" value="{{ f.name if f else '' }}" placeholder="{{ _('Prevenció de riscos') }}" required>
 
-    <label for="terms">Paraules <span class="muted">— una línia per opció; en cada línia, totes les seues paraules</span></label>
+    <label for="terms">{{ _('Paraules') }} <span class="muted">— {{ _('una línia per opció; en cada línia, totes les seues paraules') }}</span></label>
     <textarea id="terms" name="terms" placeholder="tecnic prevencio&#10;riscos laborals&#10;A1-01">{{ rule.terms | join('\n') }}</textarea>
 
-    <label for="exclude">Excloure si conté <span class="muted">— mateixa regla</span></label>
+    <label for="exclude">{{ _('Excloure si conté') }} <span class="muted">— {{ _('mateixa regla') }}</span></label>
     <textarea id="exclude" name="exclude" placeholder="director medic&#10;borsa">{{ rule.exclude | join('\n') }}</textarea>
 
-    <label>Què</label>
-    <label class="check"><input type="checkbox" name="kinds" value="emp" {{ 'checked' if 'emp' in rule.kinds }}> Ocupació pública</label>
-    <label class="check"><input type="checkbox" name="kinds" value="proc" {{ 'checked' if 'proc' in rule.kinds }}> Procediments i tràmits</label>
-    <label class="check"><input type="checkbox" name="kinds" value="dogv" {{ 'checked' if 'dogv' in rule.kinds }}> Disposicions del DOGV <span class="muted small">(les que no són de cap procés del PROP)</span></label>
-    <p class="small muted">Cap marcat = tot. Les disposicions del DOGV d'un procés del PROP compten com a ocupació pública.</p>
+    <label>{{ _('Què') }}</label>
+    <label class="check"><input type="checkbox" name="kinds" value="emp" {{ 'checked' if 'emp' in rule.kinds }}> {{ _('Ocupació pública') }}</label>
+    <label class="check"><input type="checkbox" name="kinds" value="proc" {{ 'checked' if 'proc' in rule.kinds }}> {{ _('Procediments i tràmits') }}</label>
+    <label class="check"><input type="checkbox" name="kinds" value="dogv" {{ 'checked' if 'dogv' in rule.kinds }}> {{ _('Disposicions del DOGV') }} <span class="muted small">({{ _('les que no són de cap procés del PROP') }})</span></label>
+    <p class="small muted">{{ _("Cap marcat = tot. Les disposicions del DOGV d'un procés del PROP compten com a ocupació pública.") }}</p>
 
     <details {{ 'open' if rule.ambitos or rule.tipos or rule.provincias or rule.organo or rule.fase }}>
-      <summary>Més criteris</summary>
-      <label for="ambitos">Àmbit <span class="muted">— Ctrl/⌘ per a triar-ne diversos</span></label>
+      <summary>{{ _('Més criteris') }}</summary>
+      <label for="ambitos">{{ _('Àmbit') }} <span class="muted">— {{ _('Ctrl/⌘ per a triar-ne diversos') }}</span></label>
       <select id="ambitos" name="ambitos" multiple>{{ options(values.ambito, rule.ambitos) }}</select>
-      <label for="tipos">Tipus de procés</label>
+      <label for="tipos">{{ _('Tipus de procés') }}</label>
       <select id="tipos" name="tipos" multiple>{{ options(values.tipo, rule.tipos) }}</select>
-      <label for="provincias">Província <span class="muted">— només entitats locals</span></label>
+      <label for="provincias">{{ _('Província') }} <span class="muted">— {{ _('només entitats locals') }}</span></label>
       <select id="provincias" name="provincias" multiple>{{ options(values.provincia, rule.provincias) }}</select>
-      <label for="organo">L'òrgan conté <span class="muted">— una línia per opció</span></label>
+      <label for="organo">{{ _("L'òrgan conté") }} <span class="muted">— {{ _('una línia per opció') }}</span></label>
       <textarea id="organo" name="organo" placeholder="Oliva&#10;Universitat Politècnica">{{ rule.organo | join('\n') }}</textarea>
-      <label for="fase">La fase conté <span class="muted">— una línia per opció</span></label>
+      <label for="fase">{{ _('La fase conté') }} <span class="muted">— {{ _('una línia per opció') }}</span></label>
       <textarea id="fase" name="fase" placeholder="obertura de termini">{{ rule.fase | join('\n') }}</textarea>
-      <p class="small muted">Les llistes s'omplin soles amb tot el que ha eixit als butlletins i no perden cap valor. «🆕 nou» = ha aparegut per primera vegada en els últims {{ new_days }} dies.</p>
+      <p class="small muted">{{ _("Les llistes s'omplin soles amb tot el que ha eixit als butlletins i no perden cap valor. «🆕 nou» = ha aparegut per primera vegada en els últims %(n)s dies.", n=new_days) }}</p>
     </details>
-    <div class="actions"><button class="primary" type="submit">Guardar</button><a class="btn" href="/filtros">Cancel·lar</a></div>
+    <div class="actions"><button class="primary" type="submit">{{ _('Guardar') }}</button><a class="btn" href="/filtros">{{ _('Cancel·lar') }}</a></div>
   </form>
   <section class="card">
-    <h2>Haurien encaixat…</h2>
+    <h2>{{ _('Haurien encaixat…') }}</h2>
     <div id="preview" hx-post="/filtros/vista-previa" hx-include="#ff"
          hx-trigger="load, input changed delay:500ms from:#ff, change from:#ff">
-      <p class="muted">Escriu algun criteri.</p>
+      <p class="muted">{{ _('Escriu algun criteri.') }}</p>
     </div>
   </section>
 </div>

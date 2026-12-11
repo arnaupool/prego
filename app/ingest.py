@@ -7,6 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from . import db, filters
+from .i18n import N_, _
 from .config import EMAILS_DIR
 from . import dogv
 from .parser import Bulletin, Item, looks_like_bulletin, parse_eml
@@ -60,11 +61,11 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
 
     from . import notify as notify_mod  # import tardà: evita el cicle
     if status == "vacio":
-        what = "disposició" if b.kind == "dogv" else "convocatòria"
-        msg = (f"El correu «{b.subject}» no té cap {what} reconeixible. "
-               "Pot ser que la GVA haja canviat la plantilla.")
-        db.event("error", msg)
-        notify_mod.alert_admins(msg)
+        msg = (N_("El correu «%(assumpte)s» no té cap disposició reconeixible. Pot ser que la GVA haja canviat la plantilla.")
+               if b.kind == "dogv" else
+               N_("El correu «%(assumpte)s» no té cap convocatòria reconeixible. Pot ser que la GVA haja canviat la plantilla."))
+        db.event("error", msg % {"assumpte": b.subject})
+        notify_mod.alert_admins(msg, assumpte=b.subject)
     else:
         origin = "bústia" if source == "imap" else "importat"
         label = f"DOGV núm. {b.number}" if b.kind == "dogv" else b.subject
@@ -74,12 +75,13 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
                  + (f", {linked} relacionades amb processos del PROP" if linked else "")
                  + (f", {n_notif} avisos en cua" if n_notif else ""))
     if new_values and notify:
-        names = {"ambito": "àmbit", "tipo": "tipus de procés", "provincia": "província"}
-        msg = "Valors nous al butlletí del {}: {}. Potser vols revisar els filtres.".format(
-            b.bulletin_date.strftime("%d/%m/%Y") if b.bulletin_date else "?",
-            "; ".join(f"{names[f]} «{v}»" for f, v in new_values))
-        db.event("aviso", msg)
-        notify_mod.alert_admins(msg)
+        names = {"ambito": N_("àmbit «%(valor)s»"), "tipo": N_("tipus de procés «%(valor)s»"),
+                 "provincia": N_("província «%(valor)s»")}
+        msg = N_("Valors nous al butlletí del %(dia)s: %(valors)s. Potser vols revisar els filtres.")
+        day = b.bulletin_date.strftime("%d/%m/%Y") if b.bulletin_date else "?"
+        values = lambda: "; ".join(_(names[f], valor=v) for f, v in new_values)  # noqa: E731  (en l'idioma de qui ho llig)
+        db.event("aviso", msg % {"dia": day, "valors": "; ".join(names[f] % {"valor": v} for f, v in new_values)})
+        notify_mod.alert_admins(msg, dia=day, valors=values)
     return Result(email_id, status, len(b.items), b.subject, n_notif)
 
 

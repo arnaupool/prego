@@ -1,25 +1,25 @@
 {% extends "base.html" %}
 {% from "_macros.html" import pager %}
-{% block title %}Processos · Pregó{% endblock %}
+{% block title %}{{ _('Processos') }} · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Processos</h1><span class="muted">Cada convocatòria o tràmit del PROP, amb totes les fases que han eixit, i les disposicions del DOGV que no són de cap procés del PROP.</span></div>
+  <div><h1>{{ _('Processos') }}</h1><span class="muted">{{ _('Cada convocatòria o tràmit del PROP, amb totes les fases que han eixit, i les disposicions del DOGV que no són de cap procés del PROP.') }}</span></div>
 </div>
 <div class="tabs">
-  {% for key, label in [('siguiendo', '📌 Seguint'), ('candidato', '🔎 Candidats'), ('todos', 'Tots'), ('sin', 'Sense marcar'), ('ignorado', '🙈 Ignorats')] %}
+  {% for key, label in [('siguiendo', '📌 ' ~ _('Seguint')), ('candidato', '🔎 ' ~ _('Candidats')), ('todos', _('Tots')), ('sin', _('Sense marcar')), ('ignorado', '🙈 ' ~ _('Ignorats'))] %}
     <a href="/procesos?estado={{ key }}&q={{ q | urlencode }}&tipo={{ tipo }}" class="{{ 'on' if estado == key }}">{{ label }}{% if key in counts %}<span class="n">{{ counts[key] }}</span>{% endif %}</a>
   {% endfor %}
 </div>
 <form class="row" method="get" action="/procesos" style="margin-bottom:1rem">
   <input type="hidden" name="estado" value="{{ estado }}">
-  <div><input type="search" name="q" value="{{ q }}" placeholder="Busca en el títol, l'òrgan, la província o l'id…"></div>
+  <div><input type="search" name="q" value="{{ q }}" placeholder="{{ _("Busca en el títol, l'òrgan, la província o l'id…") }}"></div>
   <div class="shrink"><select name="tipo">
-    <option value="">Tot</option>
-    <option value="emp" {{ 'selected' if tipo == 'emp' }}>Només ocupació pública</option>
-    <option value="proc" {{ 'selected' if tipo == 'proc' }}>Només tràmits</option>
-    <option value="dogv" {{ 'selected' if tipo == 'dogv' }}>Només disposicions del DOGV</option>
+    <option value="">{{ _('Tot') }}</option>
+    <option value="emp" {{ 'selected' if tipo == 'emp' }}>{{ _('Només ocupació pública') }}</option>
+    <option value="proc" {{ 'selected' if tipo == 'proc' }}>{{ _('Només tràmits') }}</option>
+    <option value="dogv" {{ 'selected' if tipo == 'dogv' }}>{{ _('Només disposicions del DOGV') }}</option>
   </select></div>
-  <div class="shrink"><button>Buscar</button></div>
+  <div class="shrink"><button>{{ _('Buscar') }}</button></div>
 </form>
 <div class="card">
   {% for r in rows %}
@@ -27,20 +27,20 @@
       <div class="body">
         <div class="title"><a href="/procesos/{{ r.id }}">{{ r.title }}</a></div>
         <div class="meta">{{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
-          · {{ {'emp': 'Ocupació', 'proc': 'Tràmit', 'dogv': 'DOGV'}[r.kind] }} {{ r.ext_id }}</div>
-        <div><span class="tag fase">{{ r.last_fase or 'Novetat' }}</span>
-          <span class="small muted">últim: {{ r.last_date | fecha }}{% if r.first_date != r.last_date %} · des del {{ r.first_date | fecha }}{% endif %}</span></div>
+          · {{ {'emp': _('Ocupació'), 'proc': _('Tràmit'), 'dogv': 'DOGV'}[r.kind] }} {{ r.ext_id }}</div>
+        <div><span class="tag fase">{{ r.last_fase or _('Novetat') }}</span>
+          <span class="small muted">{{ _('últim: %(dia)s', dia=r.last_date | fecha) }}{% if r.first_date != r.last_date %} · {{ _('des del %(dia)s', dia=r.first_date | fecha) }}{% endif %}</span></div>
       </div>
       <div class="side">{% with pid=r.id, status=r.status, compact=False %}{% include "_status.html" %}{% endwith %}</div>
     </div>
   {% else %}
     <div class="empty">
-      {% if estado == 'siguiendo' %}Encara no segueixes cap procés. Mira'ls en <a href="/procesos?estado=todos">Tots</a> o en els <a href="/procesos?estado=candidato">candidats</a>.
-      {% elif estado == 'candidato' %}No hi ha candidats. Apareixen quan un butlletí nou porta alguna cosa que encaixa amb els teus <a href="/filtros">filtres</a>.
-      {% else %}No hi ha processos amb estos criteris.{% endif %}
+      {% if estado == 'siguiendo' %}{{ _("Encara no segueixes cap procés. Mira'ls en <a href=\"/procesos?estado=todos\">Tots</a> o en els <a href=\"/procesos?estado=candidato\">candidats</a>.") }}
+      {% elif estado == 'candidato' %}{{ _('No hi ha candidats. Apareixen quan un butlletí nou porta alguna cosa que encaixa amb els teus <a href="/filtros">filtres</a>.') }}
+      {% else %}{{ _('No hi ha processos amb estos criteris.') }}{% endif %}
     </div>
   {% endfor %}
 </div>
-<p class="muted small">{{ total }} processos</p>
+<p class="muted small">{{ ngettext('%(num)s procés', '%(num)s processos', total) }}</p>
 {{ pager(p, pages, '/procesos?estado=' ~ estado ~ '&q=' ~ (q | urlencode) ~ '&tipo=' ~ tipo ~ '&') }}
 {% endblock %}

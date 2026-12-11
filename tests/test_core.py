@@ -136,7 +136,7 @@ def test_digest_and_telegram_bot(monkeypatch):
 def test_catalog_grows_and_flags_new(monkeypatch):
     from app import notify
     alerts = []
-    monkeypatch.setattr(notify, "alert_admins", lambda msg: alerts.append(msg))
+    monkeypatch.setattr(notify, "alert_admins", lambda msg, **kw: alerts.append(msg % {k: v() if callable(v) else v for k, v in kw.items()}))
     before = {(r["field"], r["value"]) for r in db.all("SELECT field, value FROM catalog")}
     assert any(f == "ambito" for f, _ in before) and any(f == "tipo" for f, _ in before)
     b = parse_eml(raw("2026-12-10"))

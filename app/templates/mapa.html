@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Mapa · Pregó{% endblock %}
+{% block title %}{{ _('Mapa') }} · Pregó{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/vendor/maplibre/maplibre-gl.css?v={{ version }}">
 {% if osm %}<script src="/static/vendor/pmtiles.js?v={{ version }}"></script>{% endif %}
 {% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>Mapa</h1><span class="muted">Processos amb alguna fase publicada en el periode, en el municipi de l'òrgan que convoca. Els ignorats no hi apareixen.</span></div>
+  <div><h1>{{ _('Mapa') }}</h1><span class="muted">{{ _("Processos amb alguna fase publicada en el periode, en el municipi de l'òrgan que convoca. Els ignorats no hi apareixen.") }}</span></div>
 </div>
 <div class="mp-bar">
   <nav class="tabs" id="mp-periods">
-    {% for key, label in periods.items() %}<a href="/mapa?periode={{ key }}" data-periode="{{ key }}" class="{{ 'on' if periode == key }}">{{ label }}</a>{% endfor %}
+    {% for key, label in periods.items() %}<a href="/mapa?periode={{ key }}" data-periode="{{ key }}" class="{{ 'on' if periode == key }}">{{ _(label) }}</a>{% endfor %}
   </nav>
   <form class="mp-custom" id="mp-custom" action="/mapa" method="get">
-    <label for="mp-n" class="small muted">Últims</label>
+    <label for="mp-n" class="small muted">{{ _('Últims') }}</label>
     <input id="mp-n" type="number" min="1" max="240" value="{{ periode[:-1] if custom and periode.endswith('m') else '' }}" placeholder="N">
-    <span class="small muted">mesos</span>
-    <button class="small">Aplicar</button>
+    <span class="small muted">{{ _('mesos') }}</span>
+    <button class="small">{{ _('Aplicar') }}</button>
   </form>
 </div>
 <div class="mp-wrap">
@@ -24,8 +24,8 @@
   <aside class="mp-panel" id="mp-panel" hidden><div id="mp-panel-body"></div></aside>
 </div>
 <div class="mp-foot small muted">
-  <span id="mp-summary">Carregant…</span>
-  <span>{% if not osm %}Només límits municipals{% if user.is_admin %} · <a href="/ajustes?tab=mapa">descarregar el mapa de fons</a>{% endif %}{% endif %}</span>
+  <span id="mp-summary">{{ _('Carregant…') }}</span>
+  <span>{% if not osm %}{{ _('Només límits municipals') }}{% if user.is_admin %} · <a href="/ajustes?tab=mapa">{{ _('descarregar el mapa de fons') }}</a>{% endif %}{% endif %}</span>
 </div>
 
 <script type="module">
@@ -38,8 +38,19 @@ const panel = document.getElementById("mp-panel");
 const summary = document.getElementById("mp-summary");
 const css = getComputedStyle(document.documentElement);
 const cv = (n) => css.getPropertyValue(n).trim();
-const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => location.reload());
+const T = {{ {
+  "proc1": _("%(num)s procés", num="{n}"), "procN": _("%(num)s processos", num="{n}"),
+  "mun1": _("en %(num)s municipi", num="{n}"), "munN": _("en %(num)s municipis", num="{n}"),
+  "sense": _("%(num)s sense localitat", num="{n}"), "error": _("No s'han pogut carregar les dades."),
+  "nogl": _("Este navegador no pot mostrar el mapa (cal WebGL)."),
+  "limits": _("Límits"),
+} | tojson }};
+const plural = (n, one, many) => (n === 1 ? T[one] : T[many]).replace("{n}", n);
+// Tema: el triat per l'usuari o, en «auto», el del sistema
+const theme = document.documentElement.dataset.theme;
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+const dark = theme === "dark" || (theme === "auto" && sysDark.matches);
+if (theme === "auto") sysDark.addEventListener("change", () => location.reload());
 
 async function buildStyle() {
   const style = {
@@ -60,7 +71,7 @@ async function buildStyle() {
   }
   style.sources.municipis = {
     type: "geojson", data: `/static/mapa/municipis.geojson?v=${V}`, promoteId: "c",
-    attribution: 'Límits: <a href="https://www.ign.es" target="_blank">IGN</a> (CC BY 4.0)',
+    attribution: `${T.limits}: <a href="https://www.ign.es" target="_blank">IGN</a> (CC BY 4.0)`,
   };
   style.sources.punts = { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "c" };
   const accent = cv("--accent"), star = cv("--star");
@@ -97,7 +108,7 @@ try {
   });
 } catch (e) {
   document.getElementById("mp-map").innerHTML =
-    '<div class="mp-nogl muted">Este navegador no pot mostrar el mapa (cal WebGL).</div>';
+    `<div class="mp-nogl muted">${T.nogl}</div>`;
   throw e;
 }
 map.touchZoomRotate.disableRotation();
@@ -106,7 +117,7 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-le
 let shown = [];
 async function loadData() {
   const r = await fetch(`/mapa/dades?periode=${encodeURIComponent(periode)}`, { headers: { Accept: "application/json" } });
-  if (!r.ok) { summary.textContent = "No s'han pogut carregar les dades."; return; }
+  if (!r.ok) { summary.textContent = T.error; return; }
   const d = await r.json();
   periode = d.periode;
   for (const c of shown) map.setFeatureState({ source: "municipis", id: c }, { n: 0 });
@@ -115,8 +126,8 @@ async function loadData() {
   map.getSource("punts").setData({ type: "FeatureCollection", features: d.municipis.map((m) => ({
     type: "Feature", geometry: { type: "Point", coordinates: m.p }, properties: m })) });
   const located = d.total - d.sense;
-  summary.innerHTML = `${located} ${located === 1 ? "procés" : "processos"} en ${d.municipis.length} ${d.municipis.length === 1 ? "municipi" : "municipis"} · ${d.etiqueta}`
-    + (d.sense ? ` · <a href="#" id="mp-sense">${d.sense} sense localitat</a>` : "");
+  summary.innerHTML = `${plural(located, "proc1", "procN")} ${plural(d.municipis.length, "mun1", "munN")} · ${d.etiqueta}`
+    + (d.sense ? ` · <a href="#" id="mp-sense">${T.sense.replace("{n}", d.sense)}</a>` : "");
   document.querySelectorAll("#mp-periods a").forEach((a) => a.classList.toggle("on", a.dataset.periode === periode));
   history.replaceState(null, "", `/mapa?periode=${periode}`);
 }
@@ -136,7 +147,7 @@ for (const layer of ["pts-circle", "mun-fill"]) {
     openPanel(`/mapa/municipi/${code}?periode=${periode}`);
   });
 }
-const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
+const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, maxWidth: "none" });
 map.on("mousemove", (e) => {
   const f = map.queryRenderedFeatures(e.point, { layers: ["pts-circle", "mun-fill"] })
     .find((f) => f.layer.id === "pts-circle" || map.getFeatureState({ source: "municipis", id: f.properties.c }).n > 0);
@@ -144,7 +155,7 @@ map.on("mousemove", (e) => {
   if (!f) { tip.remove(); return; }
   const n = f.layer.id === "pts-circle" ? f.properties.t : map.getFeatureState({ source: "municipis", id: f.properties.c }).n;
   const name = f.properties.n;
-  tip.setLngLat(e.lngLat).setHTML(`<b></b> · ${n} ${n === 1 ? "procés" : "processos"}`).addTo(map);
+  tip.setLngLat(e.lngLat).setHTML(`<b></b> · ${plural(n, "proc1", "procN")}`).addTo(map);
   tip.getElement().querySelector("b").textContent = name;
 });
 map.getCanvas().addEventListener("mouseleave", () => tip.remove());
