@@ -1,0 +1,29 @@
+{# Panell del mapa: fitxa d'un procés. Variables: proc, entries, status, back_url, municipi #}
+<div class="mp-head">
+  <div>
+    {% if back_url %}<a class="small" href="#" hx-get="{{ back_url }}" hx-target="#mp-panel-body">← Tornar a la llista</a>{% endif %}
+    <h2>{{ proc.title }}</h2>
+    <span class="small muted">{{ proc.organo }}{% if municipi and municipi not in proc.organo %} · {{ municipi }}{% endif %}</span>
+  </div>
+  <button class="small mp-close" type="button" aria-label="Tancar">✕</button>
+</div>
+<dl class="kv">
+  <dt>Tipus</dt><dd>{{ {'emp': 'Ocupació pública', 'proc': 'Procediment / tràmit', 'dogv': 'Disposició del DOGV'}[proc.kind] }}{% if proc.tipo %} · {{ proc.tipo }}{% endif %}</dd>
+  {% if proc.ambito %}<dt>Àmbit</dt><dd>{{ proc.ambito }}</dd>{% endif %}
+  <dt>Última fase</dt><dd><span class="tag fase">{{ proc.last_fase or 'Novetat' }}</span> {{ proc.last_date | fecha }}</dd>
+</dl>
+{% with pid=proc.id, compact=False %}{% include "_status.html" %}{% endwith %}
+<h3 class="mp-sub">{{ 'Publicació' if proc.kind == 'dogv' else 'Fases publicades' }} ({{ entries | length }})</h3>
+<ul class="timeline">
+  {% for e in entries %}
+    <li>
+      <div class="when">{{ e.bulletin_date | fecha }}{% if e.source == 'dogv' %} <span class="tag src-dogv">DOGV</span>{% endif %}</div>
+      <div><b>{{ e.fase or 'Novetat' }}</b>{% if e.fase_detalle %} <span class="muted">· {{ e.fase_detalle }}</span>{% endif %}
+        · <a class="small" href="{{ e.url }}" target="_blank" rel="noopener">{{ 'DOGV' if e.source == 'dogv' else 'Seu' }} ↗</a></div>
+    </li>
+  {% endfor %}
+</ul>
+<div class="actions">
+  <a class="btn primary" href="/procesos/{{ proc.id }}">Fitxa completa</a>
+  <a class="btn" href="{{ proc.last_url }}" target="_blank" rel="noopener">{{ 'Obrir en el DOGV' if proc.kind == 'dogv' else 'Obrir en la seu' }} ↗</a>
+</div>

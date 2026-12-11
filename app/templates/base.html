@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
   <script src="/static/vendor/htmx.min.js" defer></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
 {% if user %}
@@ -18,6 +19,7 @@
     <nav class="main">
       <a href="/" class="{{ 'on' if nav == 'inicio' }}">Inici</a>
       <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}">Processos</a>
+      <a href="/mapa" class="{{ 'on' if nav == 'mapa' }}">Mapa</a>
       <a href="/correos" class="{{ 'on' if nav == 'correos' }}">Correus</a>
       <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">Filtres</a>
       <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">Configuració</a>

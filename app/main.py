@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, background, db, filters, imap_client, ingest, notify, tracking
+from . import auth, background, basemap, db, filters, geo, imap_client, ingest, notify, tracking
 from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
 
@@ -317,6 +317,107 @@ async def process_status(request: Request, pid: int, estado: str = Form(...), co
     return back(request.headers.get("referer") or f"/procesos/{pid}")
 
 
+# ------------------------------------------------------------------ mapa
+
+def map_rows(uid: int, periode: str) -> tuple[str, list]:
+    """Processos amb alguna fase publicada dins del periode (sense els ignorats), amb la marca de l'usuari."""
+    key, since = geo.parse_period(periode, date.fromisoformat(db.today()))
+    sql = ("SELECT p.*, up.status FROM processes p LEFT JOIN user_process up ON up.process_id = p.id"
+           " AND up.user_id = ? WHERE (up.status IS NULL OR up.status != 'ignorado')")
+    params: list = [uid]
+    if since:
+        sql += " AND p.last_date >= ?"
+        params.append(since)
+    return key, db.all(sql + " ORDER BY p.last_date DESC, p.id DESC", params)
+
+
+@app.get("/mapa", response_class=HTMLResponse)
+async def map_page(request: Request, periode: str = geo.DEFAULT_PERIOD):
+    key, _ = geo.parse_period(periode, date.fromisoformat(db.today()))
+    return page(request, "mapa.html", "mapa", periode=key, periods=geo.PERIODS, osm=basemap.FILE.exists(),
+                custom=key not in geo.PERIODS)
+
+
+@app.get("/mapa/dades")
+async def map_data(request: Request, periode: str = geo.DEFAULT_PERIOD):
+    key, rows = map_rows(request.state.user["id"], periode)
+    by_mun, loose = geo.processes_in_period(rows)
+    muns = geo.municipalities()
+    out = [{"c": code, "n": muns[code]["n"], "p": muns[code]["p"], "t": len(items),
+            "s": sum(1 for r in items if r["status"] == "siguiendo"),
+            "k": sum(1 for r in items if r["status"] == "candidato")}
+           for code, items in by_mun.items()]
+    out.sort(key=lambda m: -m["t"])
+    return {"periode": key, "etiqueta": geo.period_label(key), "total": len(rows), "sense": len(loose),
+            "municipis": out}
+
+
+@app.get("/mapa/municipi/{code}", response_class=HTMLResponse)
+async def map_municipality(request: Request, code: str, periode: str = geo.DEFAULT_PERIOD):
+    mun = geo.municipalities().get(code)
+    if not mun:
+        raise HTTPException(404, "No existeix eixe municipi")
+    key, rows = map_rows(request.state.user["id"], periode)
+    items = geo.processes_in_period(rows)[0].get(code, [])
+    if len(items) == 1:
+        return map_process_fragment(request, items[0]["id"], back_url="")
+    return templates.TemplateResponse(request, "_mapa_llista.html", {
+        "title": mun["n"], "subtitle": geo.PROVINCES.get(code[:2], ""), "items": items,
+        "periode": key, "etiqueta": geo.period_label(key), "self_url": f"/mapa/municipi/{code}?periode={key}"})
+
+
+@app.get("/mapa/sense", response_class=HTMLResponse)
+async def map_loose(request: Request, periode: str = geo.DEFAULT_PERIOD):
+    key, rows = map_rows(request.state.user["id"], periode)
+    return templates.TemplateResponse(request, "_mapa_llista.html", {
+        "title": "Sense localitat", "subtitle": "Àmbit autonòmic, altres administracions o òrgan sense municipi",
+        "items": geo.processes_in_period(rows)[1], "periode": key, "etiqueta": geo.period_label(key),
+        "self_url": f"/mapa/sense?periode={key}"})
+
+
+def map_process_fragment(request: Request, pid: int, back_url: str):
+    uid = request.state.user["id"]
+    proc = db.one("SELECT * FROM processes WHERE id = ?", (pid,))
+    if not proc:
+        raise HTTPException(404, "No existeix eixe procés")
+    entries = db.all("SELECT * FROM entries WHERE process_id = ?"
+                     " ORDER BY bulletin_date DESC, email_id DESC, position DESC", (pid,))
+    up = db.one("SELECT status FROM user_process WHERE user_id = ? AND process_id = ?", (uid, pid))
+    code = geo.locate(proc["organo"], proc["provincia"])
+    return templates.TemplateResponse(request, "_mapa_proces.html", {
+        "proc": proc, "entries": entries, "status": up["status"] if up else None, "back_url": back_url,
+        "municipi": geo.municipalities()[code]["n"] if code else ""})
+
+
+@app.get("/mapa/proces/{pid}", response_class=HTMLResponse)
+async def map_process(request: Request, pid: int, tornar: str = ""):
+    return map_process_fragment(request, pid, back_url=tornar if tornar.startswith("/mapa/") else "")
+
+
+@app.get("/mapa/osm.pmtiles")
+async def map_tiles():
+    if not basemap.FILE.exists():
+        raise HTTPException(404, "Encara no s'ha descarregat el mapa de fons")
+    return FileResponse(basemap.FILE, media_type="application/octet-stream",
+                        headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/admin/mapa/descarregar")
+async def admin_map_download(request: Request):
+    require_admin(request)
+    if not basemap.status()["running"]:
+        asyncio.create_task(basemap.download())
+    if request.headers.get("hx-request"):
+        return templates.TemplateResponse(request, "_mapa_estat.html", {"mapa": basemap.status() | {"running": True}})
+    return back(settings_url("mapa"), ok="S'ha començat a descarregar el mapa de fons")
+
+
+@app.get("/admin/mapa/estat", response_class=HTMLResponse)
+async def admin_map_status(request: Request):
+    require_admin(request)
+    return templates.TemplateResponse(request, "_mapa_estat.html", {"mapa": basemap.status()})
+
+
 # ------------------------------------------------------------------ correus
 
 @app.get("/correos", response_class=HTMLResponse)
@@ -454,7 +555,7 @@ async def filter_preview(request: Request):
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 USER_TABS = {"avisos": "Avisos", "compte": "Compte"}
 ADMIN_TABS = {"bustia": "Bústia", "eixida": "Correu d'eixida", "bot": "Bot de Telegram", "general": "General",
-              "importar": "Importar", "registre": "Registre"}
+              "mapa": "Mapa de fons", "importar": "Importar", "registre": "Registre"}
 
 
 def settings_url(tab: str) -> str:
@@ -494,6 +595,8 @@ async def settings_page(request: Request, tab: str = "avisos"):
         ctx["n_users"] = db.one("SELECT COUNT(*) AS n FROM users")["n"]
     elif tab == "general":
         ctx["public_url"] = db.get_setting("public_url")
+    elif tab == "mapa":
+        ctx["mapa"] = basemap.status()
     elif tab == "importar":
         ctx["n_emails"] = db.one("SELECT COUNT(*) AS n FROM emails")["n"]
     elif tab == "registre":

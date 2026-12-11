@@ -140,6 +140,14 @@
   <p class="small muted">Versió {{ version }}{% if commit %} ({{ commit }}){% endif %}</p>
 </section>
 
+{% elif tab == 'mapa' %}
+<section class="card narrow">
+  <h2>Mapa de fons</h2>
+  <p class="muted small">Carrers, carreteres i noms d'OpenStreetMap davall del mapa de convocatòries. Es descarrega una vegada un retall de la Comunitat de la build diària de Protomaps i es guarda en <code>/data/mapa</code>. Després, veure el mapa no fa cap petició fora de Pregó.</p>
+  {% include "_mapa_estat.html" %}
+  <p class="small muted">Dades © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">col·laboradors d'OpenStreetMap</a> (ODbL), via <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a>.</p>
+</section>
+
 {% elif tab == 'importar' %}
 <section class="card narrow">
   <h2>Importar butlletins</h2>

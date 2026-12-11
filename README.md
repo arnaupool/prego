@@ -91,12 +91,21 @@ Los criterios que rellenes tienen que cumplirse todos. No distinguen mayúsculas
 
 Un proceso que encaja te llega como candidato **una sola vez**. Sus fases siguientes solo te llegan si pulsas **📌 Seguir**, en Telegram o en la web.
 
+## Mapa
+
+La pestaña **Mapa** pone cada proceso en el municipio del órgano que convoca, con un periodo a elegir (30 días, 3, 6 o 12 meses, los últimos N meses o todo). Al pulsar un municipio se abre la lista de sus procesos, o la ficha directamente si solo hay uno. Los procesos que ignoras no aparecen y los que sigues pintan el círculo de otro color.
+
+- **Localidad:** sale del órgano. Los ayuntamientos llegan con el nombre oficial del INE en el PROP («Romana, la», «Alcoi/Alcoy») o como «Ajuntament de…» en el DOGV. Las universidades van a su campus principal. Las consellerias, otras comunidades, mancomunidades y consorcios no tienen municipio y se listan aparte («sense localitat»).
+- **Límites municipales:** los 542 municipios de la Comunitat, simplificados, van dentro de la imagen (IGN, CC BY 4.0).
+- **Mapa de fondo (opcional):** calles y nombres de OpenStreetMap. Un administrador lo descarga una vez en *Configuració → Mapa de fons*: un recorte de la Comunitat (unos 120 MB) de la build diaria de [Protomaps](https://protomaps.com), sin cuentas ni claves, a `/data/mapa/osm.pmtiles`. Después, ver el mapa no hace ninguna petición fuera de Pregó. El botón también sirve para actualizarlo.
+
 ## Datos
 
 En `/data`:
 
 - `prego.db`: SQLite con usuarios, filtros, procesos, fases y ajustes. Las contraseñas del buzón, del SMTP y del bot se guardan aquí.
 - `emails/`: una copia de cada boletín (.eml), unos 60 KB por boletín.
+- `mapa/osm.pmtiles`: el mapa de fondo, si se ha descargado. Se puede borrar y volver a descargar.
 
 Para hacer una copia de seguridad, basta con copiar la carpeta.
 
@@ -111,5 +120,8 @@ PREGO_DATA=./data-dev ADMIN_PASSWORD=algo-largo .venv/bin/uvicorn app.main:app -
 - `app/parser.py`: analizador del boletín. Los tests usan boletines reales de `tests/fixtures/`.
 - `app/ingest.py`: guarda cada boletín, actualiza los procesos y pone los avisos en cola.
 - `app/background.py`: comprobación del buzón, resúmenes y bot de Telegram.
+- `app/geo.py` y `app/basemap.py`: localidad de cada proceso y descarga del mapa de fondo. Para probar la descarga en local hace falta la herramienta [`pmtiles`](https://github.com/protomaps/go-pmtiles) en el `PATH` o en `PREGO_PMTILES`.
+
+Código de terceros incluido: htmx (0BSD), MapLibre GL JS (BSD-3), PMTiles (BSD-3), capas de estilo de Protomaps basemaps (BSD-3), fuentes Noto Sans (OFL) e iconos de Protomaps (MIT). Ver `app/static/mapa/LLICENCIES.md`.
 
 Cada push a `main` pasa los tests y publica la imagen `ghcr.io/arnaupool/prego:latest` con una GitHub Action.

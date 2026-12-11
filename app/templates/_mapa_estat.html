@@ -1,0 +1,20 @@
+{# Estat del mapa de fons en Configuració. Variable: mapa #}
+<div id="mapa-estat" {% if mapa.running %}hx-get="/admin/mapa/estat" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if mapa.running %}
+    <p>⏳ S'està descarregant el retall de la Comunitat Valenciana (uns 120 MB, un o dos minuts)…</p>
+  {% elif mapa.exists %}
+    <p>✅ Descarregat: {{ mapa.size_mb }} MB{% if mapa.build %}, dades del {{ mapa.build[:4] }}-{{ mapa.build[4:6] }}-{{ mapa.build[6:8] }}{% endif %}{% if mapa.when %} (baixat el {{ mapa.when | fechahora }}){% endif %}.</p>
+  {% else %}
+    <p class="muted">Encara no s'ha descarregat. El mapa es veu igual, però només amb els límits dels municipis.</p>
+  {% endif %}
+  {% if mapa.error %}<div class="flash err">No s'ha pogut descarregar: {{ mapa.error }}</div>{% endif %}
+  {% if not mapa.running %}
+    {% if mapa.tool %}
+      <form method="post" action="/admin/mapa/descarregar" hx-post="/admin/mapa/descarregar" hx-target="#mapa-estat" hx-swap="outerHTML">
+        <div class="actions"><button class="primary">{{ 'Actualitzar' if mapa.exists else 'Descarregar' }} el mapa de fons</button></div>
+      </form>
+    {% else %}
+      <p class="small muted">Falta l'eina <code>pmtiles</code> (ve dins de la imatge Docker; en local, posa-la en el PATH o en <code>PREGO_PMTILES</code>).</p>
+    {% endif %}
+  {% endif %}
+</div>

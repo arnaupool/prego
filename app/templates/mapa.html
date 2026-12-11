@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Mapa · Pregó{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/vendor/maplibre/maplibre-gl.css?v={{ version }}">
+{% if osm %}<script src="/static/vendor/pmtiles.js?v={{ version }}"></script>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Mapa</h1><span class="muted">Processos amb alguna fase publicada en el periode, en el municipi de l'òrgan que convoca. Els ignorats no hi apareixen.</span></div>
+</div>
+<div class="mp-bar">
+  <nav class="tabs" id="mp-periods">
+    {% for key, label in periods.items() %}<a href="/mapa?periode={{ key }}" data-periode="{{ key }}" class="{{ 'on' if periode == key }}">{{ label }}</a>{% endfor %}
+  </nav>
+  <form class="mp-custom" id="mp-custom" action="/mapa" method="get">
+    <label for="mp-n" class="small muted">Últims</label>
+    <input id="mp-n" type="number" min="1" max="240" value="{{ periode[:-1] if custom and periode.endswith('m') else '' }}" placeholder="N">
+    <span class="small muted">mesos</span>
+    <button class="small">Aplicar</button>
+  </form>
+</div>
+<div class="mp-wrap">
+  <div id="mp-map"></div>
+  <aside class="mp-panel" id="mp-panel" hidden><div id="mp-panel-body"></div></aside>
+</div>
+<div class="mp-foot small muted">
+  <span id="mp-summary">Carregant…</span>
+  <span>{% if not osm %}Només límits municipals{% if user.is_admin %} · <a href="/ajustes?tab=mapa">descarregar el mapa de fons</a>{% endif %}{% endif %}</span>
+</div>
+
+<script type="module">
+import * as maplibregl from "/static/vendor/maplibre/maplibre-gl.mjs";
+
+const OSM = {{ 'true' if osm else 'false' }};
+const V = "{{ version }}";
+let periode = "{{ periode }}";
+const panel = document.getElementById("mp-panel");
+const summary = document.getElementById("mp-summary");
+const css = getComputedStyle(document.documentElement);
+const cv = (n) => css.getPropertyValue(n).trim();
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => location.reload());
+
+async function buildStyle() {
+  const style = {
+    version: 8,
+    glyphs: location.origin + "/static/mapa/fonts/{fontstack}/{range}.pbf",
+    sources: {},
+    layers: [{ id: "fons", type: "background", paint: { "background-color": cv("--bg") } }],
+  };
+  if (OSM) {
+    const protocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", protocol.tile);
+    style.sprite = location.origin + "/static/mapa/sprites/" + (dark ? "dark" : "light");
+    style.sources.osm = {
+      type: "vector", url: "pmtiles://" + location.origin + "/mapa/osm.pmtiles",
+      attribution: '<a href="https://protomaps.com" target="_blank">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+    };
+    style.layers = await (await fetch(`/static/mapa/estil-${dark ? "fosc" : "clar"}.json?v=${V}`)).json();
+  }
+  style.sources.municipis = {
+    type: "geojson", data: `/static/mapa/municipis.geojson?v=${V}`, promoteId: "c",
+    attribution: 'Límits: <a href="https://www.ign.es" target="_blank">IGN</a> (CC BY 4.0)',
+  };
+  style.sources.punts = { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "c" };
+  const accent = cv("--accent"), star = cv("--star");
+  style.layers.push(
+    { id: "mun-fill", type: "fill", source: "municipis", paint: {
+        "fill-color": accent,
+        "fill-opacity": ["case", [">", ["coalesce", ["feature-state", "n"], 0], 0],
+                         ["interpolate", ["linear"], ["feature-state", "n"], 1, OSM ? 0.12 : 0.18, 10, OSM ? 0.3 : 0.45], 0] } },
+    { id: "mun-line", type: "line", source: "municipis", paint: {
+        "line-color": OSM ? accent : cv("--muted"), "line-opacity": OSM ? 0.35 : 0.45,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.3, 11, 1] } },
+    { id: "pts-circle", type: "circle", source: "punts", paint: {
+        "circle-color": ["case", [">", ["get", "s"], 0], star, accent],
+        "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "t"]], 1, 9, 6, 22],
+        "circle-stroke-width": 2, "circle-stroke-color": cv("--card") } },
+    { id: "pts-count", type: "symbol", source: "punts", layout: {
+        "text-field": ["to-string", ["get", "t"]], "text-font": ["Noto Sans Medium"], "text-size": 12,
+        "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": dark ? "#0b1f1d" : "#ffffff" } },
+    { id: "pts-name", type: "symbol", source: "punts", minzoom: 8.5, layout: {
+        "text-field": ["get", "n"], "text-font": ["Noto Sans Medium"], "text-size": 12,
+        "text-offset": [0, 1.6], "text-anchor": "top", "text-optional": true },
+      paint: { "text-color": cv("--text"), "text-halo-color": cv("--card"), "text-halo-width": 1.5 } },
+  );
+  return style;
+}
+
+let map;
+try {
+  map = new maplibregl.Map({
+    container: "mp-map", style: await buildStyle(), bounds: [[-1.55, 37.83], [0.7, 40.8]],
+    fitBoundsOptions: { padding: 20 }, maxBounds: [[-3, 37], [2, 41.6]], minZoom: 6, maxZoom: OSM ? 16 : 13,
+    attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
+  });
+} catch (e) {
+  document.getElementById("mp-map").innerHTML =
+    '<div class="mp-nogl muted">Este navegador no pot mostrar el mapa (cal WebGL).</div>';
+  throw e;
+}
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+
+let shown = [];
+async function loadData() {
+  const r = await fetch(`/mapa/dades?periode=${encodeURIComponent(periode)}`, { headers: { Accept: "application/json" } });
+  if (!r.ok) { summary.textContent = "No s'han pogut carregar les dades."; return; }
+  const d = await r.json();
+  periode = d.periode;
+  for (const c of shown) map.setFeatureState({ source: "municipis", id: c }, { n: 0 });
+  shown = d.municipis.map((m) => m.c);
+  for (const m of d.municipis) map.setFeatureState({ source: "municipis", id: m.c }, { n: m.t });
+  map.getSource("punts").setData({ type: "FeatureCollection", features: d.municipis.map((m) => ({
+    type: "Feature", geometry: { type: "Point", coordinates: m.p }, properties: m })) });
+  const located = d.total - d.sense;
+  summary.innerHTML = `${located} ${located === 1 ? "procés" : "processos"} en ${d.municipis.length} ${d.municipis.length === 1 ? "municipi" : "municipis"} · ${d.etiqueta}`
+    + (d.sense ? ` · <a href="#" id="mp-sense">${d.sense} sense localitat</a>` : "");
+  document.querySelectorAll("#mp-periods a").forEach((a) => a.classList.toggle("on", a.dataset.periode === periode));
+  history.replaceState(null, "", `/mapa?periode=${periode}`);
+}
+
+function openPanel(url) {
+  panel.hidden = false;
+  htmx.ajax("GET", url, { target: "#mp-panel-body", swap: "innerHTML" }).then(() => { panel.scrollTop = 0; });
+}
+
+map.on("load", loadData);
+for (const layer of ["pts-circle", "mun-fill"]) {
+  map.on("click", layer, (e) => {
+    const f = e.features[0];
+    const code = f.properties.c;
+    if (layer === "mun-fill" && !(map.getFeatureState({ source: "municipis", id: code }).n > 0)) return;
+    e.originalEvent.stopPropagation();
+    openPanel(`/mapa/municipi/${code}?periode=${periode}`);
+  });
+}
+const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
+map.on("mousemove", (e) => {
+  const f = map.queryRenderedFeatures(e.point, { layers: ["pts-circle", "mun-fill"] })
+    .find((f) => f.layer.id === "pts-circle" || map.getFeatureState({ source: "municipis", id: f.properties.c }).n > 0);
+  map.getCanvas().style.cursor = f ? "pointer" : "";
+  if (!f) { tip.remove(); return; }
+  const n = f.layer.id === "pts-circle" ? f.properties.t : map.getFeatureState({ source: "municipis", id: f.properties.c }).n;
+  const name = f.properties.n;
+  tip.setLngLat(e.lngLat).setHTML(`<b></b> · ${n} ${n === 1 ? "procés" : "processos"}`).addTo(map);
+  tip.getElement().querySelector("b").textContent = name;
+});
+map.getCanvas().addEventListener("mouseleave", () => tip.remove());
+
+document.getElementById("mp-periods").addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-periode]");
+  if (!a) return;
+  e.preventDefault();
+  periode = a.dataset.periode;
+  document.getElementById("mp-n").value = "";
+  panel.hidden = true;
+  loadData();
+});
+document.getElementById("mp-custom").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const n = parseInt(document.getElementById("mp-n").value, 10);
+  if (!(n > 0)) return;
+  periode = `${n}m`;
+  panel.hidden = true;
+  loadData();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".mp-close")) { panel.hidden = true; return; }
+  if (e.target.id === "mp-sense") { e.preventDefault(); openPanel(`/mapa/sense?periode=${periode}`); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") panel.hidden = true; });
+// Si canvies la marca d'un procés des del panell, el color del municipi s'actualitza
+document.body.addEventListener("htmx:beforeRequest", (e) => {
+  if ((e.detail.pathInfo?.requestPath || "").endsWith("/estado")) setTimeout(loadData, 600);
+});
+</script>
+{% endblock %}
