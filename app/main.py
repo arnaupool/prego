@@ -86,7 +86,7 @@ templates.env.policies["ext.i18n.trimmed"] = True
 templates.env.install_gettext_callables(  # type: ignore[attr-defined]
     i18n.translate, lambda s, p, n: i18n.translate(s if n == 1 else p), newstyle=True)
 
-PUBLIC = {"/login", "/static/style.css", "/static/icon.svg", "/manifest.webmanifest"}
+PUBLIC = {"/login", "/static/style.css", "/static/icon.svg", "/manifest.webmanifest", "/sw.js", "/offline"}
 
 
 # ------------------------------------------------------------------ sessió i protecció
@@ -174,10 +174,36 @@ async def logout():
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    return {"name": "Pregó", "short_name": "Pregó", "start_url": "/", "display": "standalone", "lang": "ca-valencia",
-            "background_color": "#ffffff", "theme_color": "#0f766e",
-            "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
-                      {"src": "/static/icon.png", "sizes": "256x256", "type": "image/png"}]}
+    # Instal·lable com a aplicació (PWA). Les icones «maskable» no tenen cantons: Android les retalla.
+    data = {"id": "/", "name": "Pregó", "short_name": "Pregó", "start_url": "/", "scope": "/",
+            "display": "standalone", "orientation": "any", "lang": i18n.HTML_LANG[i18n.lang()], "dir": "ltr",
+            "description": _("Avisos de les convocatòries del PROP i del DOGV"),
+            "background_color": "#f6f7f9", "theme_color": "#0f766e",
+            "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+                      {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                      {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png",
+                       "purpose": "maskable"}],
+            "shortcuts": [{"name": _("Inici"), "url": "/",
+                           "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
+                          {"name": _("Processos"), "url": "/procesos",
+                           "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]}]}
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json")
+
+
+# El service worker ha d'eixir de l'arrel perquè el seu abast siga tota l'aplicació
+_SW = (HERE / "static" / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return Response(_SW, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/offline", response_class=HTMLResponse)
+async def offline(request: Request):
+    # La guarda el service worker en instal·lar-se i la mostra quan no hi ha connexió
+    return templates.TemplateResponse(request, "offline.html", {"request": request, "user": None})
 
 
 # ------------------------------------------------------------------ utilitats de dades

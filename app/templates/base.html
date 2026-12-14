@@ -3,10 +3,21 @@
 <html lang="{{ html_lang() }}" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Pregó{% endblock %}</title>
+  {# colors de la barra del sistema: segueixen el tema triat o, en «auto», el del dispositiu #}
+  {% if theme == "auto" %}
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171c23" media="(prefers-color-scheme: dark)">
+  {% else %}
+  <meta name="theme-color" content="{{ '#171c23' if theme == 'dark' else '#ffffff' }}">
+  {% endif %}
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pregó">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/static/icon.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
   <script src="/static/vendor/htmx.min.js" defer></script>
@@ -50,6 +61,30 @@
   {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
+{% if user %}
+{# Barra inferior per al mòbil (amagada en pantalles amples). «Més» obri la resta sense JavaScript. #}
+{% set more_navs = ("correos", "filtros", "ajustes", "usuarios") %}
+<nav class="tabbar" aria-label="{{ _('Navegació') }}">
+  <a href="/" class="{{ 'on' if nav == 'inicio' }}"><span class="ico" aria-hidden="true">⌂</span>{{ _("Inici") }}</a>
+  <a href="/procesos" class="{{ 'on' if nav == 'procesos' }}"><span class="ico" aria-hidden="true">☰</span>{{ _("Processos") }}</a>
+  <a href="/mapa" class="{{ 'on' if nav == 'mapa' }}"><span class="ico" aria-hidden="true">◎</span>{{ _("Mapa") }}</a>
+  <a href="/dades" class="{{ 'on' if nav == 'dades' }}"><span class="ico" aria-hidden="true">▥</span>{{ _("Dades") }}</a>
+  <details class="more">
+    <summary class="{{ 'on' if nav in more_navs }}"><span class="ico" aria-hidden="true">⋯</span>{{ _("Més") }}</summary>
+    <div class="sheet">
+      <a href="/correos" class="{{ 'on' if nav == 'correos' }}">{{ _("Correus") }}</a>
+      <a href="/filtros" class="{{ 'on' if nav == 'filtros' }}">{{ _("Filtres") }}</a>
+      <a href="/ajustes" class="{{ 'on' if nav == 'ajustes' }}">{{ _("Configuració") }}</a>
+      {% if user.is_admin %}<a href="/usuarios" class="{{ 'on' if nav == 'usuarios' }}">{{ _("Usuaris") }}</a>{% endif %}
+      <form method="post" action="/preferencies" class="sheet-prefs">
+        <button name="theme" value="{{ next_theme }}">{{ {"auto": "◐", "light": "☀", "dark": "☾"}[theme] }} {{ theme_names[theme] }}</button>
+        <button name="lang" value="{{ other }}" lang="{{ 'es' if other == 'es' else 'ca' }}">{{ langs[other] }}</button>
+      </form>
+      <form method="post" action="/logout"><button>{{ _("Eixir") }} <span class="muted">({{ user.username }})</span></button></form>
+    </div>
+  </details>
+</nav>
+{% endif %}
 <button type="button" class="totop" id="totop" hidden title="{{ _('Tornar a dalt') }}" aria-label="{{ _('Tornar a dalt') }}">↑</button>
 </body>
 </html>

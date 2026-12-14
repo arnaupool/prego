@@ -32,3 +32,23 @@ document.addEventListener("DOMContentLoaded", function () {
   });
   update();
 });
+
+// Menú «Més» de la barra inferior: es tanca en tocar fora, en triar una opció o amb Escape
+document.addEventListener("click", function (e) {
+  const open = document.querySelector(".tabbar details.more[open]");
+  if (open && !open.querySelector("summary").contains(e.target) && !e.target.closest(".sheet button")) {
+    if (!open.contains(e.target) || e.target.closest(".sheet a")) open.removeAttribute("open");
+  }
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  const open = document.querySelector(".tabbar details.more[open]");
+  if (open) { open.removeAttribute("open"); open.querySelector("summary").focus(); }
+});
+
+// Aplicació instal·lable (PWA): el service worker només funciona amb HTTPS o en localhost
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("/sw.js").catch(function () { /* sense service worker l'aplicació funciona igual */ });
+  });
+}

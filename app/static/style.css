@@ -217,6 +217,10 @@ details summary { cursor: pointer; font-weight: 600; }
 .tabs-sep { margin-left: .75rem; padding: 0 .4rem 0 .75rem; border-left: 1px solid var(--line); white-space: nowrap; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .card.narrow { max-width: 560px; }
 
+/* barra inferior del mòbil: amagada per defecte, es mostra en pantalles estretes */
+.tabbar { display: none; }
+.check { flex-wrap: wrap; }
+
 @media (max-width: 860px) {
   .split, .split.rev, .split.even { grid-template-columns: minmax(0, 1fr); }
 }
@@ -235,6 +239,64 @@ details summary { cursor: pointer; font-weight: 600; }
   .who span { display: none; }
   dl.kv { grid-template-columns: 1fr; }
   dl.kv dt { margin-top: .4rem; }
+
+  /* la navegació i les preferències passen a la barra inferior */
+  header.top .inner { padding-top: calc(.55rem + env(safe-area-inset-top)); }
+  header.top nav.main, header.top .who { display: none; }
+  body { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  .totop { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--card); border-top: 1px solid var(--line);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .tabbar > a, .tabbar summary {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
+    min-height: 3.5rem; font-size: .72rem; font-weight: 500; color: var(--muted); list-style: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar summary::-webkit-details-marker { display: none; }
+  .tabbar .ico { font-size: 1.25rem; line-height: 1.1; }
+  .tabbar > a:hover { text-decoration: none; }
+  .tabbar > a.on, .tabbar summary.on, .tabbar details[open] summary { color: var(--accent); }
+  .tabbar .sheet {
+    position: fixed; left: .5rem; right: .5rem; bottom: calc(4rem + env(safe-area-inset-bottom));
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, .18); padding: .35rem; display: flex; flex-direction: column;
+  }
+  .tabbar .sheet > a, .tabbar .sheet button {
+    display: flex; align-items: center; gap: .4rem; min-height: 2.9rem; padding: 0 .9rem; border-radius: 8px;
+    color: var(--text); font-weight: 500; width: 100%; justify-content: flex-start; border: none; background: none;
+  }
+  .tabbar .sheet > a.on { background: var(--accent-soft); color: var(--accent); }
+  .tabbar .sheet > a:hover { text-decoration: none; }
+  .tabbar .sheet form { margin: 0; }
+  .tabbar .sheet-prefs { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .25rem; }
+  .tabbar .sheet-prefs + form { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .25rem; }
+
+  /* capçaleres de pàgina: el títol no comparteix fila amb els botons */
+  .pagehead { flex-direction: column; align-items: stretch; }
+  .pagehead > * { flex: 0 0 auto !important; }
+  /* selector de vista d'Inici: tres botons iguals que ocupen tota l'amplària */
+  .seg { display: flex; }
+  .seg a { flex: 1; text-align: center; display: flex; align-items: center; justify-content: center; }
+}
+
+/* pantalles tàctils: objectius de 44 px i camps de 16 px (l'iPhone fa zoom amb menys) */
+@media (pointer: coarse) {
+  button, .btn { min-height: 2.75rem; }
+  button.small, .btn.small { min-height: 2.5rem; padding-left: .75rem; padding-right: .75rem; }
+  button.link { min-height: 0; }
+  .fams button { min-height: 2.5rem; }
+  .tabs a, .seg a { min-height: 2.75rem; display: inline-flex; align-items: center; }
+  .seg a { display: flex; justify-content: center; }
+  .check { min-height: 2.75rem; margin: 0; }
+  .check input, input[type=checkbox], input[type=radio] { width: 1.25rem; height: 1.25rem; }
+  input[type=text], input[type=password], input[type=email], input[type=number], input[type=time], input[type=url],
+  input[type=search], input[type=date], select, textarea { font-size: 16px; min-height: 2.75rem; }
+  .daypick input[type=date] { font-size: 16px; }
+  .mp-custom input { width: 5rem; }
+  .pager a, .pager .btn { min-height: 2.75rem; }
 }
 
 /* ---------- mapa */
@@ -262,8 +324,9 @@ details summary { cursor: pointer; font-weight: 600; }
 .mp-wrap .maplibregl-popup-content { background: var(--card); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: .85rem; line-height: 1.3; padding: .3rem .55rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); white-space: nowrap; pointer-events: none; }
 .mp-wrap .maplibregl-popup-content b { color: var(--text); }
 .mp-wrap .maplibregl-popup-tip { display: none; }
+@supports (height: 100dvh) { .mp-wrap { height: calc(100dvh - 12.5rem); } }
 @media (max-width: 700px) {
-  .mp-wrap { height: calc(100vh - 15rem); }
+  .mp-wrap { height: calc(100vh - 15rem); height: calc(100dvh - 15rem - 4rem - env(safe-area-inset-bottom)); min-height: 320px; }
   .mp-panel { top: auto; left: 0; width: auto; max-height: 68%; border-left: 0; border-top: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -4px 16px rgba(16, 24, 40, .12); }
 }
 

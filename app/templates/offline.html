@@ -1,0 +1,23 @@
+<!doctype html>
+{# Pàgina que el service worker mostra quan no hi ha connexió. No depén de la sessió. #}
+<html lang="{{ html_lang() }}" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ _('Sense connexió') }} · Pregó</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body>
+<main class="login">
+  <div class="brand"><img src="/static/icon.svg" alt="">Pregó</div>
+  <div class="card empty">
+    <h1>{{ _('Sense connexió') }}</h1>
+    <p>{{ _('No es pot arribar al servidor de Pregó. Comprova la connexió i torna-ho a provar.') }}</p>
+    <div class="actions" style="justify-content:center">
+      <button type="button" class="primary" onclick="location.reload()">{{ _('Tornar a provar') }}</button>
+    </div>
+  </div>
+</main>
+</body>
+</html>
