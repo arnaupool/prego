@@ -1,5 +1,5 @@
-"""Famílies de fases: agrupen les ~30 fases que publica el PROP (i els tipus de disposició del DOGV)
-en uns pocs botons estables. Una fase nova que no encaixe en cap regla va a «Altres»."""
+"""Famílies de fases: agrupen les ~30 fases que publica el PROP (i els actes de les disposicions del DOGV,
+vegeu dogv_extract) en uns pocs botons estables. Una fase nova que no encaixe en cap regla va a «Altres»."""
 from __future__ import annotations
 
 from .filters import norm
@@ -7,7 +7,8 @@ from .i18n import N_
 
 PROP = {"bases": N_("Bases i terminis"), "comissio": N_("Comissió i tribunal"), "proves": N_("Proves"),
         "llistes": N_("Llistes i resultats"), "adjudicacio": N_("Adjudicacions"), "altres": N_("Altres")}
-DOGV = {"resolucio": N_("Resolucions"), "anunci": N_("Anuncis"), "correccio": N_("Correccions"),
+DOGV = {"dogv-convocatoria": N_("Convocatòries"), "dogv-llistes": N_("Llistes"), "dogv-comissio": N_("Tribunals"),
+        "dogv-resultats": N_("Resultats"), "dogv-adjudicacio": N_("Adjudicacions"), "dogv-borsa": N_("Borses"),
         "dogv-altres": N_("Altres")}
 LABELS = PROP | DOGV
 
@@ -22,7 +23,11 @@ _PROP_RULES = (
     ("bases", ("bases", "termini", "ampliacio de places", "convocatoria")),
     ("llistes", ("nomenament",)),   # un nomenament que no és de comissió: el resultat del procés
 )
-_DOGV_RULES = (("resolucio", ("resolucio",)), ("anunci", ("anunci",)), ("correccio", ("correccio",)))
+# Sobre la fase que posa dogv.parse_html («DOGV: Llista d'admesos»). Correccions, anul·lacions, ofertes
+# d'ocupació i la resta van a «Altres».
+_DOGV_RULES = (("dogv-convocatoria", ("convocatoria i bases",)), ("dogv-llistes", ("llista d admesos",)),
+               ("dogv-comissio", ("tribunal o comissio",)), ("dogv-resultats", ("aprovats i nomenaments",)),
+               ("dogv-adjudicacio", ("adjudicacio i destins",)), ("dogv-borsa", ("borsa de treball",)))
 
 
 def family(fase: str | None, source: str = "") -> str:

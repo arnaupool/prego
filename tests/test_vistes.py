@@ -28,10 +28,14 @@ from test_web import client_for  # noqa: E402
     ("Informació d'interès", "prop", "altres"),
     ("Una fase que encara no existeix", "prop", "altres"),
     (None, "prop", "altres"),
-    ("DOGV: Resolució", "dogv", "resolucio"),
-    ("DOGV: Anunci", "dogv", "anunci"),
-    ("DOGV: Correcció d'errades", "dogv", "correccio"),
-    ("DOGV: Acord", "dogv", "dogv-altres"),
+    ("DOGV: Convocatòria i bases", "dogv", "dogv-convocatoria"),
+    ("DOGV: Llista d'admesos", "dogv", "dogv-llistes"),
+    ("DOGV: Tribunal o comissió", "dogv", "dogv-comissio"),
+    ("DOGV: Aprovats i nomenaments", "dogv", "dogv-resultats"),
+    ("DOGV: Adjudicació i destins", "dogv", "dogv-adjudicacio"),
+    ("DOGV: Borsa de treball", "dogv", "dogv-borsa"),
+    ("DOGV: Correcció d'errades", "dogv", "dogv-altres"),
+    ("DOGV: Resolució", "dogv", "dogv-altres"),   # fase d'abans de reanalitzar
 ])
 def test_family(fase, source, family):
     assert fases.family(fase, source) == family
@@ -45,7 +49,7 @@ def test_home_tabs_and_family_buttons(monkeypatch):
     assert "font=dogv" not in r.text                       # este dia no hi ha DOGV
     assert 'class="fams"' in r.text and 'data-fam="bases"' in r.text and 'data-fam="comissio"' in r.text
     r = c.get("/?dia=2026-12-04")                          # dia només amb DOGV
-    assert 'font=dogv" class="on">DOGV' in r.text and 'data-fam="resolucio"' in r.text
+    assert 'font=dogv" class="on">DOGV' in r.text and 'data-fam="dogv-convocatoria"' in r.text
     r = c.get("/?dia=2026-12-10&font=dogv")                # pestanya que no hi és: es mostra la que hi ha
     assert 'font=prop" class="on">PROP' in r.text
     assert 'id="next"' in r.text and "&font=prop" in r.text
@@ -63,7 +67,9 @@ def test_stats_and_page(monkeypatch):
     assert st["total"] <= db.one("SELECT COUNT(*) AS n FROM entries")["n"]   # les disposicions repetides es compten una vegada
     assert sum(n for _k, n in st["families"]) == st["prop"]
     assert sum(n for _k, n in st["dogv_families"]) == st["dogv"]
-    assert st["municipis"][0][:2] == ("12027", "Benicarló")   # 4 processos al mapa, 8 publicacions
+    tops = [code for code, _name, _n in st["municipis"]]
+    assert tops[0] == "03122"         # Sant Vicent del Raspeig: les disposicions del DOGV de la Universitat d'Alacant
+    assert "12027" in tops            # Benicarló, del PROP
     assert len(st["organs"]) <= dades.TOP and st["organs"] == sorted(st["organs"], key=lambda kv: (-kv[1], kv[0]))
     assert dades.stats("2026-11-11")["total"] < st["total"]
 

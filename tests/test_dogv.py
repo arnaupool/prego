@@ -31,8 +31,10 @@ def test_parse_dogv():
     b = parse_eml(raw("dogv_2026-12-07"))
     first = b.items[0]
     assert first.kind == "dogv" and first.ext_id == "2026/38265" and first.organo == ECO
-    assert first.fase == "DOGV: Resolució" and first.url.startswith("https://dogv.gva.es/")
-    assert b.items[2].organo == "Conselleria de Sanitat" and b.items[2].fase == "DOGV: Acord"
+    assert first.fase == "DOGV: Tribunal o comissió" and first.fase_detalle == "Resolució · A2"
+    assert first.url.startswith("https://dogv.gva.es/")
+    assert b.items[2].organo == "Conselleria de Sanitat" and b.items[2].fase == "DOGV: Aprovats i nomenaments"
+    assert (b.items[2].fase_detalle, b.items[2].tipo) == ("Acord", "Oposició")
     assert parse_eml(raw("prop_2026-12-10")).kind == "prop"
 
 

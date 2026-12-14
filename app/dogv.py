@@ -4,7 +4,9 @@ El correu té una estructura fixa: un <h4> amb fons gris per a la secció («II.
 un <h4> per a l'apartat («A) OFERTES D'OCUPACIÓ PÚBLICA…»), un <h4> per a cada organisme i, davall,
 un <p><a href="…resultat-dogv?signatura=2026/38026">títol</a></p> per cada disposició.
 
-Cada disposició és un document solt, no una fase. Quan cita una convocatòria de la Generalitat que
+Del títol se n'extrau l'acte (convocatòria, llistes, tribunal…), que es guarda com a fase
+(«DOGV: Llista d'admesos»), el tipus de procés i la província (vegeu dogv_extract).
+Cada disposició és un document solt. Quan cita una convocatòria de la Generalitat que
 també és al PROP (mateix tipus i número, mateix òrgan i, si tots dos el porten, mateix codi de cos),
 es relaciona amb eixe procés. Si no, queda com a disposició del DOGV.
 """
@@ -16,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from bs4 import BeautifulSoup
 
+from . import dogv_extract
 from .filters import norm
 
 SENDER = "portal_dogv@gva.es"
@@ -78,11 +81,12 @@ def parse_html(html: str) -> tuple[list[dict], int]:
             continue
         title = _clean(a.get_text(" "))
         title = title[:-1].rstrip() if title.endswith(".") else title
+        info = dogv_extract.extract(title, organo)
         items.append({
             "kind": "dogv", "ext_id": sig, "etapa": "", "title": title, "url": a["href"].strip(),
-            "fase": f"{FASE_PREFIX}: {doc_type(title)}", "fase_detalle": "",
+            "fase": f"{FASE_PREFIX}: {info.fase}", "fase_detalle": info.detall(doc_type(title)),
             "bloque": " · ".join(x for x in ("DOGV", section, apartat) if x),
-            "ambito": "", "tipo": "", "provincia": "", "organo": organo,
+            "ambito": "", "tipo": info.tipo, "provincia": info.provincia, "organo": organo,
         })
     return items, unknown
 

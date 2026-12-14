@@ -19,6 +19,9 @@
       <div class="meta">
         {{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
       </div>
+      {% elif r.fase_detalle or r.tipo %}
+      {# DOGV: el que s'ha tret del títol («Anunci · 11 places · A1 · Oposició») #}
+      <div class="meta">{{ [r.fase_detalle, r.tipo] | select | join(' · ') }}</div>
       {% endif %}
       <div>
         <span class="tag fase">{{ r.fase or _('Novetat') }}</span>

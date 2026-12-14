@@ -160,8 +160,8 @@ def _store_dogv(c: sqlite3.Connection, email_id: int, b: Bulletin, bdate: str | 
         else:
             row = c.execute("SELECT id FROM processes WHERE kind = 'dogv' AND ext_id = ?", (it.ext_id,)).fetchone()
             targets = [row["id"] if row else c.execute(
-                "INSERT INTO processes(kind, ext_id, title, bloque, organo) VALUES('dogv',?,?,?,?)",
-                (it.ext_id, it.title, it.bloque, it.organo)).lastrowid]
+                "INSERT INTO processes(kind, ext_id, title, bloque, tipo, provincia, organo) VALUES('dogv',?,?,?,?,?,?)",
+                (it.ext_id, it.title, it.bloque, it.tipo, it.provincia, it.organo)).lastrowid]
         for j, pid in enumerate(targets):
             c.execute(
                 "INSERT INTO entries(process_id, email_id, bulletin_date, etapa, title, url, fase, fase_detalle,"

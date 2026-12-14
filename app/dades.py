@@ -43,7 +43,7 @@ def stats(since: str | None) -> dict:
     municipalities = geo.municipalities()
     places: Counter = Counter()
     for r in rows:
-        code = geo.locate(r["organo"], r["provincia"]) if r["kind"] != "dogv" else None
+        code = geo.locate(r["organo"], r["provincia"])
         if code:
             places[code] += 1
     new = db.one("SELECT COUNT(*) AS n FROM processes WHERE kind != 'dogv'"
