@@ -1,7 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ f.name if f else _('Filtre nou') }} · Pregó{% endblock %}
-{% macro options(list, chosen) %}
-  {% for v in list %}<option value="{{ v.value }}" {{ 'selected' if v.value in chosen }}>{{ v.value }}{% if v.nou %} · 🆕 {{ _('nou') }}{% endif %}</option>{% endfor %}
+{% macro pills(name, label, hint, list, chosen) %}
+  <fieldset class="pills" data-pills>
+    <legend>{{ label }}{% if hint %} <span class="muted">— {{ hint }}</span>{% endif %}
+      <span class="pills-n muted small" data-pills-n data-tpl="{{ _('%(n)s triats', n='N') }}" data-tpl-one="{{ _('1 triat') }}"></span>
+      <button type="button" class="linkish small" data-pills-clear hidden>{{ _('Netejar') }}</button></legend>
+    <div class="pills-list">
+    {% for v in list %}<label class="pill"><input type="checkbox" name="{{ name }}" value="{{ v.value }}" {{ 'checked' if v.value in chosen }}><span>{{ v.value }}{% if v.nou %} <small>🆕 {{ _('nou') }}</small>{% endif %}</span></label>{% endfor %}
+    </div>
+  </fieldset>
 {% endmacro %}
 {% block content %}
 <p class="small"><a href="/filtros">← {{ _('Filtres') }}</a></p>
@@ -27,12 +34,10 @@
 
     <details {{ 'open' if rule.ambitos or rule.tipos or rule.provincias or rule.organo or rule.fase }}>
       <summary>{{ _('Més criteris') }}</summary>
-      <label for="ambitos">{{ _('Àmbit') }} <span class="muted">— {{ _('Ctrl/⌘ per a triar-ne diversos') }}</span></label>
-      <select id="ambitos" name="ambitos" multiple>{{ options(values.ambito, rule.ambitos) }}</select>
-      <label for="tipos">{{ _('Tipus de procés') }}</label>
-      <select id="tipos" name="tipos" multiple>{{ options(values.tipo, rule.tipos) }}</select>
-      <label for="provincias">{{ _('Província') }} <span class="muted">— {{ _('només entitats locals') }}</span></label>
-      <select id="provincias" name="provincias" multiple>{{ options(values.provincia, rule.provincias) }}</select>
+      {{ pills('ambitos', _('Àmbit'), '', values.ambito, rule.ambitos) }}
+      {{ pills('tipos', _('Tipus de procés'), '', values.tipo, rule.tipos) }}
+      {{ pills('provincias', _('Província'), _("només s'aplica a les entitats locals"), values.provincia, rule.provincias) }}
+      <p class="small muted">{{ _('Toca una opció per a marcar-la o desmarcar-la. Dins de cada grup en val qualsevol de les marcades.') }}</p>
       <label for="organo">{{ _("L'òrgan conté") }} <span class="muted">— {{ _('una línia per opció') }}</span></label>
       <textarea id="organo" name="organo" placeholder="Oliva&#10;Universitat Politècnica">{{ rule.organo | join('\n') }}</textarea>
       <label for="fase">{{ _('La fase conté') }} <span class="muted">— {{ _('una línia per opció') }}</span></label>
@@ -44,7 +49,7 @@
   <section class="card">
     <h2>{{ _('Haurien encaixat…') }}</h2>
     <div id="preview" hx-post="/filtros/vista-previa" hx-include="#ff"
-         hx-trigger="load, input changed delay:500ms from:#ff, change from:#ff">
+         hx-trigger="load, input changed delay:500ms from:#ff, refresh-preview from:#ff" hx-disinherit="*">
       <p class="muted">{{ _('Escriu algun criteri.') }}</p>
     </div>
   </section>

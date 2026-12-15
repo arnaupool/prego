@@ -83,7 +83,7 @@ def test_home_by_day():
     assert c.get("/procesos?estado=todos&tipo=dogv").status_code == 200
     r = c.get(f"/?dia={days[-1]}&ver=seguint")
     assert r.status_code == 200
-    assert "<option" in c.get("/filtros/nuevo").text
+    assert 'class="pill"' in c.get("/filtros/nuevo").text
 
 
 def test_non_admin_cannot_admin():
@@ -120,3 +120,28 @@ def test_telegram_connect_flow():
         assert "el xat connectat" in admin.get("/ajustes?tab=bot").text
     finally:
         db.set_setting("telegram_bot_username", "")
+
+
+def test_filter_editor_pills_and_preview():
+    """Criteris amb caselles (no <select multiple>) i vista prèvia que no hereta el formulari."""
+    import re
+    c = client_for("pastilles")
+    vals = db.all("SELECT DISTINCT ambito AS v FROM processes WHERE ambito != '' ORDER BY 1 LIMIT 2")
+    assert len(vals) == 2
+    page = c.get("/filtros/nuevo").text
+    assert "<select" not in page and "multiple" not in page
+    assert 'name="ambitos"' in page and "data-pills-clear" in page
+    prev = re.search(r'<div id="preview"[^>]*>', page).group(0)
+    assert 'hx-disinherit="*"' in prev and "refresh-preview from:#ff" in prev
+    assert "change from:#ff" not in prev  # perdre el focus no ha de refrescar-la
+    assert "<svg" in page.split('id="totop"')[1].split("</button>")[0]
+    # dos valors marcats es guarden i tornen a eixir marcats
+    r = c.post("/filtros/guardar", data={"name": "Dos", "terms": "", "ambitos": [vals[0]["v"], vals[1]["v"]]})
+    assert r.status_code == 200
+    fid = db.one("SELECT id FROM filters WHERE name = 'Dos' ORDER BY id DESC LIMIT 1")["id"]
+    page = c.get(f"/filtros/{fid}").text
+    checked = re.findall(r'name="ambitos" value="([^"]*)" checked', page)
+    assert sorted(checked) == sorted(v["v"] for v in vals)
+    # la vista prèvia té botons d'estat que funcionen per si sols
+    r = c.post("/filtros/vista-previa", data={"ambitos": vals[0]["v"]})
+    assert "/estado" in r.text

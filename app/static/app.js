@@ -91,3 +91,34 @@ document.addEventListener("change", function (e) {
 document.addEventListener("click", function (e) {
   if (e.target.closest && e.target.closest("[data-reload]")) location.reload();
 });
+
+// Editor de filtres: grups de pastilles (caselles) amb comptador i «Netejar».
+// La vista prèvia només es refresca quan canvia una casella o s'escriu, no en perdre el focus,
+// perquè el refresc no s'emporte el clic en «Seguir» de la mateixa vista prèvia.
+function updatePills(group) {
+  const n = group.querySelectorAll("input[type=checkbox]:checked").length;
+  const out = group.querySelector("[data-pills-n]");
+  const clear = group.querySelector("[data-pills-clear]");
+  if (out) out.textContent = n === 1 ? out.dataset.tplOne : n ? out.dataset.tpl.replace("N", n) : "";
+  if (clear) clear.hidden = !n;
+}
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("[data-pills]").forEach(updatePills);
+});
+document.addEventListener("change", function (e) {
+  const box = e.target;
+  if (!(box instanceof HTMLInputElement) || box.type !== "checkbox") return;
+  const group = box.closest("[data-pills]");
+  if (group) updatePills(group);
+  const form = box.closest("#ff");
+  if (form) form.dispatchEvent(new Event("refresh-preview", { bubbles: true }));
+});
+document.addEventListener("click", function (e) {
+  const b = e.target.closest("[data-pills-clear]");
+  if (!b) return;
+  const group = b.closest("[data-pills]");
+  group.querySelectorAll("input[type=checkbox]:checked").forEach(function (x) { x.checked = false; });
+  updatePills(group);
+  const form = group.closest("#ff");
+  if (form) form.dispatchEvent(new Event("refresh-preview", { bubbles: true }));
+});
