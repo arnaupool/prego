@@ -14,7 +14,7 @@
       </div>
       <div class="side actions" style="margin:0">
         <form class="inline" method="post" action="/filtros/{{ f.id }}/activar"><button class="small">{{ _('Pausar') if f.active else _('Activar') }}</button></form>
-        <form class="inline" method="post" action="/filtros/{{ f.id }}/borrar" onsubmit='return confirm({{ _("Vols esborrar el filtre «%(nom)s»?", nom=f.name) | tojson }})'><button class="small danger">{{ _('Esborrar') }}</button></form>
+        <form class="inline" method="post" action="/filtros/{{ f.id }}/borrar" data-confirm="{{ _("Vols esborrar el filtre «%(nom)s»?", nom=f.name) }}"><button class="small danger">{{ _('Esborrar') }}</button></form>
       </div>
     </div>
   {% else %}

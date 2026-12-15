@@ -48,6 +48,7 @@ def test_repeated_phases_are_not_stored_and_reparse_one_email():
     assert db.one("SELECT last_date FROM processes WHERE id = ?", (pid,))["last_date"] <= "2026-12-10"
     events = [r["message"] for r in db.all("SELECT message FROM events ORDER BY id")]
     assert any("40 repetides" in m for m in events) and any("posterior a l'enviament" in m for m in events)
+    assert any("és estrany: 40 fases, 40 ja publicades" in m for m in events)       # avís de butlletí anòmal
 
     # Un correu guardat abans d'esta regla (amb les entrades duplicades i la data de l'assumpte) es repara sol
     with db.tx() as c:

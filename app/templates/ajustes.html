@@ -36,7 +36,7 @@
     <h2>Telegram</h2>
     {% if user.tg_chat_id %}
       <p>✅ {{ _("Connectat amb <b>%(nom)s</b>. Els resums t'arriben a este xat i hi pots prémer «📌 Seguir».", nom=user.tg_name or user.tg_chat_id) }}</p>
-      <form method="post" action="/ajustes/telegram/desvincular" onsubmit='return confirm({{ _("Vols desconnectar el teu Telegram? Deixaràs de rebre-hi avisos.") | tojson }})'><button class="danger">{{ _('Desconnectar') }}</button></form>
+      <form method="post" action="/ajustes/telegram/desvincular" data-confirm="{{ _("Vols desconnectar el teu Telegram? Deixaràs de rebre-hi avisos.") }}"><button class="danger">{{ _('Desconnectar') }}</button></form>
     {% elif not bot %}
       <p class="muted">{{ _('Encara no es pot: primer un administrador ha de connectar el bot de Pregó (Configuració → Bot de Telegram). Es fa una sola vegada per a tothom.') }}</p>
     {% else %}
@@ -45,7 +45,7 @@
       <p class="small muted" id="tg-help">{{ _("S'obri @%(bot)s: prem <b>Iniciar</b> i ja està.", bot=bot) }}</p>
       <p class="small" id="tg-wait" hidden>⏳ {{ _("Esperant que premes <b>Iniciar</b> a Telegram… Esta pàgina s'actualitzarà sola.") }}</p>
       <div hx-get="/ajustes/telegram/estat" hx-trigger="every 3s" hx-swap="none"></div>
-      <script>
+      <script nonce="{{ request.state.csp_nonce }}">
         document.getElementById('tg-connect').addEventListener('click', function () {
           document.getElementById('tg-wait').hidden = false;
           document.getElementById('tg-help').hidden = true;
@@ -140,6 +140,30 @@
   <p class="small muted">{{ _('Versió %(v)s', v=version) }}{% if commit %} ({{ commit }}){% endif %}</p>
 </section>
 
+<section class="card narrow" id="vigilancia">
+  <h2>{{ _('Vigilància amb Uptime Kuma') }}</h2>
+  <p class="muted small">{{ _("Després de cada lectura de la bústia, Pregó avisa un monitor «push» d'Uptime Kuma: «up» si tot va bé i «down» si la bústia falla o fa més de 50 hores que no arriba cap butlletí del PROP. Si Pregó cau, Kuma ho veu perquè deixen d'arribar avisos.") }}</p>
+  {% if kuma_host %}
+    <p>{{ _('Configurat: avisa <b>%(host)s</b>.', host=kuma_host) }}</p>
+    {% if kuma_last %}
+      <p class="small {{ 'level-error' if kuma_last.error or kuma_last.state == 'down' }}">
+        {{ _('Últim avís: %(dia)s, «%(estat)s» (%(missatge)s)', dia=kuma_last.at | fechahora, estat=kuma_last.state, missatge=kuma_last.msg) }}
+        {% if kuma_last.error %}<br>{{ _('Kuma no respon: %(error)s', error=kuma_last.error) }}{% endif %}
+      </p>
+    {% endif %}
+    <div class="actions">
+      <form method="post" action="/admin/vigilancia/provar"><button>{{ _('Provar ara') }}</button></form>
+      <form method="post" action="/admin/vigilancia/quitar"><button class="danger">{{ _('Deixar de vigilar') }}</button></form>
+    </div>
+  {% else %}
+    <form method="post" action="/admin/vigilancia">
+      <label for="ku">{{ _('URL «push» del monitor') }} <span class="muted">— {{ _('en Kuma: Add New Monitor → Push') }}</span></label>
+      <input id="ku" type="password" name="kuma_url" autocomplete="off" placeholder="https://kuma…/api/push/…">
+      <div class="actions"><button class="primary">{{ _('Guardar') }}</button></div>
+    </form>
+  {% endif %}
+</section>
+
 {% elif tab == 'mapa' %}
 <section class="card narrow">
   <h2>{{ _('Mapa de fons') }}</h2>
@@ -156,7 +180,7 @@
     <input type="file" name="files" accept=".eml,message/rfc822" multiple required>
     <div class="actions"><button class="primary">{{ _('Importar') }}</button></div>
   </form>
-  <form method="post" action="/admin/reanalizar" onsubmit='return confirm({{ _("Es tornaran a analitzar tots els butlletins guardats. Els avisos pendents d'eixos butlletins es perdran. Vols continuar?") | tojson }})'>
+  <form method="post" action="/admin/reanalizar" data-confirm="{{ _("Es tornaran a analitzar tots els butlletins guardats. Els avisos pendents d'eixos butlletins es perdran. Vols continuar?") }}">
     <div class="actions"><button>{{ _('Reanalitzar-los tots') }}</button><span class="small muted">{{ _("després d'una actualització de l'analitzador") }}</span></div>
   </form>
 </section>

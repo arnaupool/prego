@@ -24,7 +24,7 @@
     <input type="hidden" name="ver" value="{{ ver }}">
     <input type="hidden" name="font" value="{{ font }}">
     <div class="dayname">{{ current | llarga }}</div>
-    <input type="date" name="dia" value="{{ current }}" min="{{ first_day }}" max="{{ last_day }}" onchange="this.form.submit()" aria-label="{{ _('Tria un dia') }}">
+    <input type="date" name="dia" value="{{ current }}" min="{{ first_day }}" max="{{ last_day }}" data-autosubmit aria-label="{{ _('Tria un dia') }}">
   </form>
   <a class="btn {{ 'disabled' if not next_day }}" id="next" {% if next_day %}href="/?dia={{ next_day }}&ver={{ ver }}&font={{ font }}"{% endif %} title="{{ _('Butlletí següent (→)') }}"><span class="hide-sm">{{ _('Següent') }} </span>→</a>
 </div>
@@ -83,7 +83,7 @@
   {% endfor %}
 </aside>
 </div>
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   // ← i → canvien de dia (fora dels camps de text)
   document.addEventListener('keydown', function (e) {
     if (e.target.closest('input, textarea, select') || e.altKey || e.ctrlKey || e.metaKey) return;

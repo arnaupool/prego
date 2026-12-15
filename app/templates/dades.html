@@ -22,8 +22,7 @@
   <nav class="tabs">
     {% for key, label in periods.items() %}<a href="/dades?periode={{ key }}" class="{{ 'on' if periode == key }}">{{ _(label) }}</a>{% endfor %}
   </nav>
-  <form class="mp-custom" action="/dades" method="get"
-        onsubmit="const n = parseInt(this.n.value, 10); if (!(n > 0)) return false; this.periode.value = n + 'm'; this.n.disabled = true;">
+  <form class="mp-custom" action="/dades" method="get" data-periode-mesos>
     <input type="hidden" name="periode">
     <label for="dd-n" class="small muted">{{ _('Últims') }}</label>
     <input id="dd-n" name="n" type="number" min="1" max="240" value="{{ periode[:-1] if custom and periode.endswith('m') else '' }}" placeholder="N">
@@ -81,7 +80,7 @@
   {{ table([_('Òrgan'), _('Publicacions')], charts.organs.labels | zip(charts.organs.data)) }}
 </section>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 document.addEventListener("DOMContentLoaded", function () {
   if (!window.Chart) return;
   const D = {{ charts | tojson }};

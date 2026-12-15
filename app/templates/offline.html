@@ -15,9 +15,10 @@
     <h1>{{ _('Sense connexió') }}</h1>
     <p>{{ _('No es pot arribar al servidor de Pregó. Comprova la connexió i torna-ho a provar.') }}</p>
     <div class="actions" style="justify-content:center">
-      <button type="button" class="primary" onclick="location.reload()">{{ _('Tornar a provar') }}</button>
+      <button type="button" class="primary" data-reload>{{ _('Tornar a provar') }}</button>
     </div>
   </div>
 </main>
+  <script src="/static/app.js?v={{ version }}" defer></script>
 </body>
 </html>

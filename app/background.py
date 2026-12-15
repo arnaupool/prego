@@ -8,7 +8,7 @@ from datetime import datetime
 
 import httpx
 
-from . import db, i18n, imap_client, notify, tracking
+from . import db, i18n, imap_client, notify, tracking, vigilancia
 from .i18n import _
 from .config import TZ
 
@@ -29,6 +29,7 @@ async def check_mail() -> dict | None:
         db.set_setting("imap_last_error", "")
         if summary["leidos"]:
             log.info("Buzón: %s", summary)
+        await vigilancia.ping()
         return summary
     except Exception as e:  # noqa: BLE001
         msg = f"No s'ha pogut llegir la bústia: {e}"
@@ -36,6 +37,7 @@ async def check_mail() -> dict | None:
         if db.get_setting("imap_last_error") != str(e):  # no repetir el mismo error cada media hora
             db.event("error", msg)
         db.set_setting("imap_last_error", str(e))
+        await vigilancia.ping(str(e))
         return None
 
 

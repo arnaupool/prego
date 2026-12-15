@@ -1,3 +1,6 @@
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@gva.es header.s=esa header.b=TEST;
+       spf=pass (google.com: domain of portal_dogv@gva.es designates 0.0.0.0 as permitted sender) smtp.mailfrom=portal_dogv@gva.es
 Date: Mon, 7 Dec 2026 12:11:29 +0100 (CET)
 From: portal_dogv@gva.es
 To: portal_dogv@gva.es

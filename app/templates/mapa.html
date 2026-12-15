@@ -28,7 +28,7 @@
   <span>{% if not osm %}{{ _('Només límits municipals') }}{% if user.is_admin %} · <a href="/ajustes?tab=mapa">{{ _('descarregar el mapa de fons') }}</a>{% endif %}{% endif %}</span>
 </div>
 
-<script type="module">
+<script nonce="{{ request.state.csp_nonce }}" type="module">
 import * as maplibregl from "/static/vendor/maplibre/maplibre-gl.mjs";
 
 const OSM = {{ 'true' if osm else 'false' }};

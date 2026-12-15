@@ -26,7 +26,7 @@
             <div class="actions" style="margin-top:.5rem">
               <form class="inline" method="post" action="/usuarios/{{ u.id }}/admin"><button class="small">{{ _("Llevar l'admin") if u.is_admin else _('Fer-lo admin') }}</button></form>
               {% if u.id != user.id %}
-              <form class="inline" method="post" action="/usuarios/{{ u.id }}/borrar" onsubmit='return confirm({{ _("Vols esborrar %(nom)s amb els seus filtres i seguiments?", nom=u.username) | tojson }})'><button class="small danger">{{ _('Esborrar') }}</button></form>
+              <form class="inline" method="post" action="/usuarios/{{ u.id }}/borrar" data-confirm="{{ _("Vols esborrar %(nom)s amb els seus filtres i seguiments?", nom=u.username) }}"><button class="small danger">{{ _('Esborrar') }}</button></form>
               {% endif %}
             </div>
           </details>

@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
-from . import dogv
+from . import dogv, seguretat
 
 BASE_URL = "https://sede.gva.es/"
 SUBJECT_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
@@ -56,6 +56,8 @@ class Bulletin:
     number: str = ""         # número del DOGV
     subject_date: date | None = None   # data de l'assumpte quan no s'ha fet servir (era posterior a l'enviament)
     repeated: int = 0        # fases que ja s'havien publicat en un butlletí anterior (no es guarden)
+    authentic: bool = True   # firma DKIM/SPF de gva.es comprovada pel servidor que el rep (vegeu seguretat)
+    sender: str = ""
 
 
 def clean(text: str) -> str:
@@ -113,10 +115,12 @@ def parse_eml(raw: bytes) -> Bulletin:
                      sent_at=sent_at, html=html, kind="dogv", number=number)
         found, b.unknown_links = dogv.parse_html(html)
         b.items = [Item(**d, position=i, source="dogv") for i, d in enumerate(found)]
+        b.authentic, b.sender = seguretat.authentic(msg), clean(str(msg.get("From", "")))
         return b
     b = Bulletin(message_id=message_id, subject=subject, bulletin_date=bdate, sent_at=sent_at, html=html,
                  subject_date=future)
     b.items, b.unknown_links = parse_html(html)
+    b.authentic, b.sender = seguretat.authentic(msg), clean(str(msg.get("From", "")))
     return b
 
 
@@ -171,7 +175,7 @@ def parse_html(html: str) -> tuple[list[Item], int]:
             continue
         url = urljoin(BASE_URL, link["href"].strip())
         ids = _ids(url)
-        if ids is None:
+        if ids is None or not seguretat.is_gva_url(url):   # res de «javascript:…» ni d'altres webs
             unknown += 1
             continue
         kind, ext_id, etapa = ids

@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import dogv_extract
+from . import dogv_extract, seguretat
 from .filters import norm
 
 SENDER = "portal_dogv@gva.es"
@@ -76,7 +76,7 @@ def parse_html(html: str) -> tuple[list[dict], int]:
         if a is None or "resultat-dogv" not in a["href"]:
             continue
         sig = (parse_qs(urlparse(a["href"]).query).get("signatura") or [""])[0]
-        if not sig:
+        if not sig or not seguretat.is_gva_url(a["href"].strip()):   # res de «javascript:…» ni d'altres webs
             unknown += 1
             continue
         title = _clean(a.get_text(" "))

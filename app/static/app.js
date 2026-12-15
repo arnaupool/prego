@@ -73,3 +73,21 @@ document.addEventListener("click", function (e) {
   b.textContent = open ? b.dataset.menys : b.dataset.mes;
   b.setAttribute("aria-expanded", open ? "true" : "false");
 });
+
+// Sense JavaScript en línia (la CSP no ho permet): les accions dels atributs data-* es fan ací
+document.addEventListener("submit", function (e) {
+  const f = e.target;
+  if (f.dataset.confirm !== undefined && !confirm(f.dataset.confirm)) { e.preventDefault(); return; }
+  if (f.hasAttribute("data-periode-mesos")) {          // Dades: «Últims N mesos»
+    const n = parseInt(f.n.value, 10);
+    if (!(n > 0)) { e.preventDefault(); return; }
+    f.periode.value = n + "m";
+    f.n.disabled = true;
+  }
+}, true);
+document.addEventListener("change", function (e) {
+  if (e.target.hasAttribute && e.target.hasAttribute("data-autosubmit")) e.target.form.submit();
+});
+document.addEventListener("click", function (e) {
+  if (e.target.closest && e.target.closest("[data-reload]")) location.reload();
+});

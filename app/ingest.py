@@ -41,6 +41,15 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
         return Result(None, "duplicado", subject=b.subject)
     if not looks_like_bulletin(b.subject) and not b.items:
         return Result(None, "no_boletin", subject=b.subject)
+    if source == "imap" and not b.authentic:
+        # Sembla un butlletí però no ve de la GVA (o no es pot comprovar): no es guarda ni avisa ningú
+        from . import notify as notify_mod
+        msg = N_("S'ha descartat el correu «%(assumpte)s» de %(remitent)s: diu ser un butlletí però no porta la "
+                 "firma de gva.es. Si és legítim, baixa'l de la bústia i importa'l des de Configuració → Importar.")
+        values = {"assumpte": b.subject[:150], "remitent": b.sender[:80] or "?"}
+        db.event("aviso", msg % values)
+        notify_mod.alert_admins(msg, **values)
+        return Result(None, "no_verificat", subject=b.subject)
 
     stamp = (b.bulletin_date.isoformat() if b.bulletin_date else "sin-fecha")
     raw_file = f"{stamp}_{hashlib.sha256(mid.encode()).hexdigest()[:12]}.eml"
@@ -81,6 +90,9 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
                  + (f", {b.repeated} repetides de butlletins anteriors (no es guarden)" if b.repeated else "")
                  + (f", {linked} relacionades amb processos del PROP" if linked else "")
                  + (f", {n_notif} avisos en cua" if n_notif else ""))
+    if b.kind == "prop" and b.items:
+        from . import vigilancia  # import tardà, com notify
+        vigilancia.check_bulletin(email_id, b.subject, len(b.items), b.repeated, alert=notify)
     if new_values and notify:
         names = {"ambito": N_("àmbit «%(valor)s»"), "tipo": N_("tipus de procés «%(valor)s»"),
                  "provincia": N_("província «%(valor)s»")}

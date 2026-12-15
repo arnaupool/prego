@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import math
 import secrets
 import time
 
@@ -110,3 +111,47 @@ def user_from_session(value: str | None):
     if not user or not hmac.compare_digest(sig, _sign(f"{uid}.{ts}", user["session_salt"])):
         return None
     return user
+
+
+# ------------------------------------------------------------------ límit d'intents d'entrada (per IP)
+
+MAX_FAILS = 5
+LOCK_SECONDS = 15 * 60
+_fails: dict[str, list[float]] = {}   # en memòria: un reinici ho buida
+
+
+def client_ip(request) -> str:
+    """Darrere de Cloudflare, CF-Connecting-IP (Cloudflare el posa i no es pot falsejar passant per ell);
+    en la xarxa local, l'adreça de la connexió (uvicorn ja aplica X-Forwarded-For de NPM)."""
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+
+
+def _recent(ip: str, now: float) -> list[float]:
+    times = [t for t in _fails.get(ip, []) if now - t < LOCK_SECONDS]
+    if times:
+        _fails[ip] = times
+    else:
+        _fails.pop(ip, None)
+    return times
+
+
+def locked_minutes(ip: str, now: float | None = None) -> int:
+    """Minuts que falten per a poder tornar a provar, o 0 si no està bloquejada."""
+    now = time.time() if now is None else now
+    times = _recent(ip, now)
+    if len(times) < MAX_FAILS:
+        return 0
+    return max(1, math.ceil((times[-MAX_FAILS] + LOCK_SECONDS - now) / 60))
+
+
+def register_fail(ip: str, now: float | None = None) -> bool:
+    """Apunta un intent fallit. Torna True just quan l'IP queda bloquejada."""
+    now = time.time() if now is None else now
+    times = _recent(ip, now)
+    times.append(now)
+    _fails[ip] = times
+    return len(times) == MAX_FAILS
+
+
+def clear_fails(ip: str) -> None:
+    _fails.pop(ip, None)

@@ -79,7 +79,7 @@ def fetch_new() -> dict:
             summary["leidos"] += 1
             res = ingest.ingest(raw, "imap", notify=True)
             key = {"ok": "boletines", "vacio": "boletines", "duplicado": "duplicados",
-                   "no_boletin": "otros"}.get(res.status, "errores")
+                   "no_boletin": "otros", "no_verificat": "otros"}.get(res.status, "errores")
             summary[key] += 1
             db.set_setting("imap_last_uid", str(uid))
     finally:

@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, background, basemap, dades, db, dogv_extract, fases, filters, geo, i18n, imap_client, ingest, notify, tracking
+from . import auth, background, basemap, dades, db, dogv_extract, fases, filters, geo, i18n, imap_client, ingest, notify, tracking, vigilancia
 from .i18n import N_, _, ngettext
 from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
@@ -109,6 +109,33 @@ async def guard(request: Request, call_next):
     return await call_next(request)
 
 
+# Cabeceres de seguretat. La CSP no deixa executar JavaScript en línia sense el nonce de la petició: un
+# enllaç «javascript:…» o un <script> injectat no s'executen. Les respostes amb CSP pròpia (el correu
+# original, aïllat en un iframe) la conserven.
+def _csp(nonce: str) -> str:
+    return ("default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
+            "worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; "
+            "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    request.state.csp_nonce = secrets.token_urlsafe(16)
+    resp = await call_next(request)
+    h = resp.headers
+    h.setdefault("Content-Security-Policy", _csp(request.state.csp_nonce))
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    h.setdefault("Referrer-Policy", "same-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    if request.url.scheme == "https":
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return resp
+
+
 def page(request: Request, name: str, nav: str = "", **ctx):
     ctx.update(request=request, user=request.state.user, nav=nav,
                ok=request.query_params.get("ok"), err=request.query_params.get("err"))
@@ -143,7 +170,10 @@ def require_admin(request: Request):
 
 
 def safe_next(value: str | None) -> str:
-    return value if value and value.startswith("/") and not value.startswith("//") else "/"
+    # «/\\evil.example» el navegador el tracta com «//evil.example»: fora també les barres invertides
+    ok = value and value.startswith("/") and not value.startswith("//") and "\\" not in value \
+        and not any(ord(ch) < 32 for ch in value)
+    return value if ok else "/"
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -155,10 +185,22 @@ async def login_form(request: Request, next: str = "/"):
 
 @app.post("/login")
 async def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/")):
+    ip = auth.client_ip(request)
+    again = f"/login?next={quote(safe_next(next))}"
+    minutes = auth.locked_minutes(ip)
+    if minutes:
+        return back(again, err=_("Massa intents fallits. Torna a provar d'ací a %(min)s minuts.", min=minutes))
     user = auth.authenticate(username, password)
     if not user:
         await asyncio.sleep(1)
-        return back(f"/login?next={quote(safe_next(next))}", err=_("Usuari o contrasenya incorrectes"))
+        if auth.register_fail(ip):
+            msg = N_("S'ha bloquejat l'entrada des de %(ip)s durant 15 minuts després de %(n)s intents fallits"
+                     " (l'últim, amb l'usuari «%(usuari)s»).")
+            values = {"ip": ip, "n": auth.MAX_FAILS, "usuari": username[:40]}
+            db.event("aviso", msg % values)
+            await asyncio.to_thread(notify.alert_admins, msg, **values)
+        return back(again, err=_("Usuari o contrasenya incorrectes"))
+    auth.clear_fails(ip)
     resp = RedirectResponse(safe_next(next), status_code=303)
     resp.set_cookie(auth.COOKIE, auth.make_session(user), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
@@ -166,7 +208,9 @@ async def login(request: Request, username: str = Form(""), password: str = Form
 
 
 @app.post("/logout")
-async def logout():
+async def logout(request: Request):
+    # Nova sal: la cookie deixa de valdre encara que algú l'haguera copiat (tanca la sessió en tots els aparells)
+    db.run("UPDATE users SET session_salt = ? WHERE id = ?", (secrets.token_hex(8), request.state.user["id"]))
     resp = RedirectResponse("/login", status_code=303)
     resp.delete_cookie(auth.COOKIE)
     return resp
@@ -677,6 +721,8 @@ async def settings_page(request: Request, tab: str = "avisos"):
         ctx["n_users"] = db.one("SELECT COUNT(*) AS n FROM users")["n"]
     elif tab == "general":
         ctx["public_url"] = db.get_setting("public_url")
+        ctx["kuma_host"] = vigilancia.configured_host()
+        ctx["kuma_last"] = vigilancia.last_ping()
     elif tab == "mapa":
         ctx["mapa"] = basemap.status()
     elif tab == "importar":
@@ -848,6 +894,34 @@ async def admin_general(request: Request, public_url: str = Form("")):
         return back(settings_url("general"), err=_("L'URL ha de començar per http:// o https://"))
     db.set_setting("public_url", url)
     return back(settings_url("general"), ok=_("S'ha guardat"))
+
+
+@app.post("/admin/vigilancia")
+async def admin_monitor(request: Request, kuma_url: str = Form("")):
+    require_admin(request)
+    url = kuma_url.strip()
+    if not vigilancia.valid_push_url(url):
+        return back(settings_url("general"), err=_("Ha de ser l'URL «push» d'un monitor d'Uptime Kuma (…/api/push/…)"))
+    vigilancia.save_push_url(url)
+    error = await vigilancia.ping(db.get_setting("imap_last_error"))
+    if error:
+        return back(settings_url("general"), err=_("S'ha guardat, però Uptime Kuma no respon: %(error)s", error=error))
+    return back(settings_url("general"), ok=_("S'ha guardat i s'ha enviat el primer avís a Uptime Kuma"))
+
+
+@app.post("/admin/vigilancia/provar")
+async def admin_monitor_test(request: Request):
+    require_admin(request)
+    error = await vigilancia.ping(db.get_setting("imap_last_error"))
+    return back(settings_url("general"), err=_("Uptime Kuma no respon: %(error)s", error=error) if error else "",
+                ok="" if error else _("S'ha enviat l'avís a Uptime Kuma"))
+
+
+@app.post("/admin/vigilancia/quitar")
+async def admin_monitor_remove(request: Request):
+    require_admin(request)
+    vigilancia.save_push_url("")
+    return back(settings_url("general"), ok=_("Ja no s'avisa Uptime Kuma"))
 
 
 @app.post("/admin/importar")
