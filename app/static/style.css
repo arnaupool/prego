@@ -131,6 +131,10 @@ tr:last-child td { border-bottom: none; }
 .item:last-child { border-bottom: none; }
 .item .body { flex: 1; min-width: 0; }
 .item .title { font-weight: 600; }
+/* Títols llargs del DOGV: dues línies i «més» per a desplegar */
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.clamp.open { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+.more-t { font-size: .85rem; }
 .item .meta { color: var(--muted); font-size: .85rem; }
 .item .side { flex: 0 0 auto; }
 .item.hl { background: linear-gradient(90deg, var(--star-soft), transparent 60%); margin: 0 -1.1rem; padding-left: 1.1rem; padding-right: 1.1rem; }
@@ -141,6 +145,9 @@ tr:last-child td { border-bottom: none; }
 /* etiquetas */
 .tag { display: inline-block; font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .tag.fase { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+/* Les fases poden ser llargues («Anunci de cessió de dades a altres administracions públiques»): es parteixen
+   en lloc d'eixamplar la fila (en mòbil, la pàgina es podia moure cap als costats) */
+.tag.fase { white-space: normal; max-width: 100%; overflow-wrap: anywhere; border-radius: .6rem; }
 .tag.siguiendo { background: var(--star-soft); color: var(--star); border-color: transparent; }
 .tag.candidato { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .tag.ignorado { opacity: .7; }

@@ -50,6 +50,9 @@ def test_home_tabs_and_family_buttons(monkeypatch):
     assert 'class="fams"' in r.text and 'data-fam="bases"' in r.text and 'data-fam="comissio"' in r.text
     r = c.get("/?dia=2026-12-04")                          # dia només amb DOGV
     assert 'font=dogv" class="on">DOGV' in r.text and 'data-fam="dogv-convocatoria"' in r.text
+    # títol curt a dues línies; el complet, en el tooltip
+    assert 'class="title clamp" title="RESOLUCIÓ de 27 de novembre de 2026, de la Direcció General de Funció Pública' in r.text
+    assert '>Convoca el concurs ordinari número 130/2026' in r.text and 'class="link small more-t"' in r.text
     r = c.get("/?dia=2026-12-10&font=dogv")                # pestanya que no hi és: es mostra la que hi ha
     assert 'font=prop" class="on">PROP' in r.text
     assert 'id="next"' in r.text and "&font=prop" in r.text

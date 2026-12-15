@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import entry_list, fam_bar %}
+{% from "_macros.html" import entry_list, fam_bar, titol %}
 {% block content %}
 {% if not imap_ok %}
   <div class="notice">{% if user.is_admin %}{{ _('La bústia encara no està configurada: ves a <a href="/ajustes?tab=bustia">Configuració → Bústia</a>. Mentrestant pots importar butlletins .eml en <a href="/ajustes?tab=importar">Configuració → Importar</a>.') }}{% else %}{{ _('La bústia encara no està configurada: avisa un administrador.') }}{% endif %}</div>
@@ -73,7 +73,7 @@
   {% for e in followed %}
     <div class="item">
       <div class="body">
-        <div class="title"><a href="/procesos/{{ e.pid }}">{{ e.ptitle }}</a></div>
+        {{ titol(e.ptitle, "/procesos/%s" % e.pid, e.kind == 'dogv') }}
         <div class="meta"><a href="/?dia={{ e.bulletin_date }}">{{ e.bulletin_date | fecha }}</a> · {{ e.organo }}</div>
         <span class="tag fase">{{ e.fase or _('Novetat') }}</span>
       </div>

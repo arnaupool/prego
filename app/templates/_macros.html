@@ -1,3 +1,14 @@
+{% macro titol(title, href, dogv=False) %}
+{# Títol d'una fila. Els del DOGV, sense la capçalera («RESOLUCIÓ de…, de la…, per la qual es») i a dues línies;
+   «més» (app.js) el desplega. El títol complet queda en el tooltip i en la pàgina del procés. #}
+{% if dogv %}
+  <div class="title clamp" title="{{ title }}"><a href="{{ href }}">{{ title | curt }}</a></div>
+  <button type="button" class="link small more-t" hidden aria-expanded="false" data-menys="{{ _('menys') }}">{{ _('més') }}</button>
+{% else %}
+  <div class="title"><a href="{{ href }}">{{ title }}</a></div>
+{% endif %}
+{% endmacro %}
+
 {% macro entry_list(items, by_organ=False) %}
 {# items: llista de (fila, filtres_que_encaixen) d'un butlletí, en el seu orde.
    by_organ: agrupa per òrgan (DOGV) en compte de per àmbit (PROP) #}
@@ -11,7 +22,7 @@
   {% endif %}
   <div class="item {{ 'hl' if hits or r.status == 'siguiendo' }}" data-fam="{{ familia(r.fase, r.source) }}">
     <div class="body">
-      <div class="title"><a href="/procesos/{{ r.pid }}">{{ r.title }}</a></div>
+      {{ titol(r.title, "/procesos/%s" % r.pid, r.source == 'dogv') }}
       {% if r.source == 'dogv' and r.kind != 'dogv' %}
         <div class="meta linked">↳ {{ _('Processos del PROP:') if r.also | length > 1 else _('Procés del PROP:') }}
           {% for p in r.also %}<a href="/procesos/{{ p.pid }}">{{ p.ptitle }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>

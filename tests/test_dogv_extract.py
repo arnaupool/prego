@@ -82,3 +82,28 @@ def test_places_grups_i_detall():
                      "subgrup A2, per concurs oposició i torn de promoció interna", "Ajuntament de Benifaió")
     assert (info.fase, info.tipo, info.provincia) == ("Convocatòria i bases", "Promoció interna", "València/Valencia")
     assert info.detall("Anunci") == "Anunci · 1 plaça · A2"
+
+
+@pytest.mark.parametrize("title, short", [
+    ("RESOLUCIÓ de 9 de desembre de 2026, de la Direcció General de Personal Docent, per la qual es declara aprovada "
+     "la llista definitiva de persones aspirants admeses", "Declara aprovada la llista definitiva de persones aspirants admeses"),
+    ("RESOLUCIÓ de 4 de desembre de 2026, de la Direcció General de Funció Pública, per la qual s'adjudiquen destins",
+     "Adjudiquen destins"),
+    ("ORDE 28/2026, de 20 de novembre, de la Conselleria d’Educació, Cultura i Universitats, per la qual es deixa sense "
+     "efecte l’Orde 9/2026", "Deixa sense efecte l’Orde 9/2026"),
+    ("ACORD de 24 de novembre de 2026, del tribunal que ha de jutjar el concurs oposició per a la provisió de vacants, "
+     "pel qual es publica la llista definitiva", "Publica la llista definitiva"),
+    ("RESOLUCIÓ d'1 de desembre de 2026, per a la substitució de persones integrants de l’òrgan tècnic de selecció",
+     "La substitució de persones integrants de l’òrgan tècnic de selecció"),
+    ("ANUNCI de les bases de la convocatòria del procés selectiu d'onze places d'agent de policia local",
+     "Bases de la convocatòria del procés selectiu d'onze places d'agent de policia local"),
+    ("ANUNCI del Consorci per a la Gestió de Residus Zonal V5 sobre l'aprovació de l'oferta d'ocupació pública de 2026",
+     "Aprovació de l'oferta d'ocupació pública de 2026"),
+    ("CORRECCIÓ D'ERRADES de l'anunci de la convocatòria per a la provisió de llocs de treball per promoció interna",
+     "Correcció d'errades: Convocatòria per a la provisió de llocs de treball per promoció interna"),
+    ("Convocatòria per a proveir la plaça número 5 del lloc de treball número 6",       # sense fórmula: tal qual
+     "Convocatòria per a proveir la plaça número 5 del lloc de treball número 6"),
+    ("RESOLUCIÓ de 2 de desembre de 2026", "RESOLUCIÓ de 2 de desembre de 2026"),
+])
+def test_short_title(title, short):
+    assert x.short_title(title) == short

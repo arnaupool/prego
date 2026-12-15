@@ -7,7 +7,8 @@
   {% for r in items %}
     <li>
       <a href="/procesos/{{ r.id }}" hx-get="/mapa/proces/{{ r.id }}?tornar={{ self_url | urlencode }}" hx-target="#mp-panel-body" hx-push-url="false">
-        <span class="mp-title">{{ r.title }}</span>
+        {% if r.kind == 'dogv' %}<span class="mp-title clamp" title="{{ r.title }}">{{ r.title | curt }}</span>
+        {% else %}<span class="mp-title">{{ r.title }}</span>{% endif %}
         <span class="small muted">{{ r.organo or '—' }} · {{ {'emp': _('Ocupació'), 'proc': _('Tràmit'), 'dogv': 'DOGV'}[r.kind] }}{% if r.tipo %} · {{ r.tipo }}{% endif %}</span>
         <span><span class="tag fase">{{ r.last_fase or _('Novetat') }}</span> <span class="small muted">{{ r.last_date | fecha }}</span>
           {% if r.status == 'siguiendo' %}<span class="tag siguiendo">📌 {{ _('Seguint') }}</span>{% elif r.status == 'candidato' %}<span class="tag candidato">🔎 {{ _('Candidat') }}</span>{% endif %}</span>

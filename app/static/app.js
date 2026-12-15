@@ -52,3 +52,24 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(function () { /* sense service worker l'aplicació funciona igual */ });
   });
 }
+
+// Títols retallats a dues línies (DOGV): «més» només apareix si de veritat no hi cap
+function markClamps(root) {
+  root.querySelectorAll(".clamp + .more-t").forEach(function (b) {
+    const t = b.previousElementSibling;
+    b.hidden = !t.classList.contains("open") && t.scrollHeight <= t.clientHeight + 1;
+  });
+}
+document.addEventListener("DOMContentLoaded", function () { markClamps(document); });
+document.addEventListener("htmx:afterSwap", function (e) { markClamps(e.target); });
+let clampTimer;
+window.addEventListener("resize", function () { clearTimeout(clampTimer); clampTimer = setTimeout(function () { markClamps(document); }, 150); });
+document.addEventListener("click", function (e) {
+  const b = e.target.closest(".more-t");
+  if (!b) return;
+  const t = b.previousElementSibling;
+  const open = t.classList.toggle("open");
+  if (!b.dataset.mes) b.dataset.mes = b.textContent;
+  b.textContent = open ? b.dataset.menys : b.dataset.mes;
+  b.setAttribute("aria-expanded", open ? "true" : "false");
+});

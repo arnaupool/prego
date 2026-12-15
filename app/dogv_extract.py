@@ -143,3 +143,30 @@ def grups(title: str) -> list[str]:
 
 def extract(title: str, organo: str) -> Info:
     return Info(acte(title), tipus(title), provincia(organo), places(title), grups(title))
+
+
+# ------------------------------------------------------------------ títol curt per a les llistes
+
+_ART = r"(?:l['’]|la\s+|les\s+|el\s+|els\s+)?"
+_DOC_HEAD = re.compile(r"^(?:RESOLUCIÓ|ACORD|ORDE|DECRET|EDICTE|INSTRUCCIÓ)\b.*?,?\s+"
+                       r"(?:per la qual|pel qual|per el qual|per mitjà de la qual)\s+(?:es\s+|s['’])?", re.I | re.S)
+_DOC_PER_A = re.compile(r"^(?:RESOLUCIÓ|ACORD|ORDE|DECRET)\b[^,]*,\s+per a\s+", re.I)   # «…, per a la substitució»
+_ANUNCI_HEAD = re.compile(r"^ANUNCI\s+(?:del?\s+[^,]{0,120}?\bsobre\s+" + _ART  # «ANUNCI del Consorci… sobre l'aprovació»
+                          + r"|de\s+" + _ART + r"|sobre\s+" + _ART + r")", re.I)
+_CORRECCIO_HEAD = re.compile(r"^CORRECCIÓ D['’]ERRADES\s+(?:de\s+)?" + _ART, re.I)
+
+
+def short_title(title: str) -> str:
+    """Títol sense el tipus de document, la data ni l'òrgan que el signa (ja ixen en altres llocs):
+    «RESOLUCIÓ de 2 de desembre de 2026, de la Subsecretaria, per la qual es designen…» → «Designen…».
+    Si no reconeix la fórmula, torna el títol tal qual."""
+    t = title.strip()
+    m = _CORRECCIO_HEAD.match(t)
+    if m:
+        rest = t[m.end():]
+        return "Correcció d'errades: " + short_title(rest[:1].upper() + rest[1:])
+    m = _DOC_HEAD.match(t) or _DOC_PER_A.match(t) or _ANUNCI_HEAD.match(t)
+    if not m or m.end() >= len(t):
+        return t
+    rest = t[m.end():].lstrip(" ,")
+    return rest[:1].upper() + rest[1:]

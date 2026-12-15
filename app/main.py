@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, background, basemap, dades, db, fases, filters, geo, i18n, imap_client, ingest, notify, tracking
+from . import auth, background, basemap, dades, db, dogv_extract, fases, filters, geo, i18n, imap_client, ingest, notify, tracking
 from .i18n import N_, _, ngettext
 from .config import BACKGROUND, COMMIT, EMAILS_DIR, VERSION
 from .parser import parse_eml
@@ -74,7 +74,7 @@ def long_date(iso: str | None) -> str:
     return f"{WEEKDAYS[lang][d.weekday()]}, {d.day} {de}{month} de {d.year}"
 
 
-templates.env.filters.update(fecha=notify.fmt_date, fechahora=fmt_dt, llarga=long_date)
+templates.env.filters.update(fecha=notify.fmt_date, fechahora=fmt_dt, llarga=long_date, curt=dogv_extract.short_title)
 templates.env.filters.update(
     zip=lambda a, b: list(zip(a, b)),
     dd_day_rows=lambda rows: [(long_date(d), p, x, p + x) for d, p, x in rows])
@@ -305,7 +305,7 @@ async def home(request: Request, dia: str = "", ver: str = "tots", font: str = "
         "SELECT status, COUNT(*) AS n FROM user_process WHERE user_id = ? GROUP BY status", (uid,))}
     pend = db.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND sent_at IS NULL", (uid,))["n"]
     followed = db.all(
-        "SELECT e.*, p.title AS ptitle, p.organo, p.id AS pid FROM entries e JOIN processes p ON p.id = e.process_id"
+        "SELECT e.*, p.title AS ptitle, p.kind, p.organo, p.id AS pid FROM entries e JOIN processes p ON p.id = e.process_id"
         " JOIN user_process up ON up.process_id = p.id AND up.user_id = ? AND up.status = 'siguiendo'"
         " ORDER BY e.bulletin_date DESC, e.position LIMIT 15", (uid,))
     user = request.state.user

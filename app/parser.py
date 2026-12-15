@@ -54,6 +54,8 @@ class Bulletin:
     unknown_links: int = 0   # enlaces de convocatorias que no se han sabido leer
     kind: str = "prop"       # «prop» (Butlletí de novetats PROP) o «dogv» (alerta del Portal del DOGV)
     number: str = ""         # número del DOGV
+    subject_date: date | None = None   # data de l'assumpte quan no s'ha fet servir (era posterior a l'enviament)
+    repeated: int = 0        # fases que ja s'havien publicat en un butlletí anterior (no es guarden)
 
 
 def clean(text: str) -> str:
@@ -97,6 +99,11 @@ def parse_eml(raw: bytes) -> Bulletin:
             bdate = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
         except ValueError:
             bdate = None
+    future = None
+    if bdate is not None and sent_at is not None and bdate > sent_at.date():
+        # El PROP va enviar el 15/12/2026 un «Butlletí de novetats PROP de 31/12/2026» amb 600 fases ja
+        # publicades: una data posterior a l'enviament no és de fiar, mana la de l'enviament.
+        future, bdate = bdate, sent_at.date()
     if bdate is None and sent_at is not None:
         bdate = sent_at.date()
     html = html_from_message(msg)
@@ -107,7 +114,8 @@ def parse_eml(raw: bytes) -> Bulletin:
         found, b.unknown_links = dogv.parse_html(html)
         b.items = [Item(**d, position=i, source="dogv") for i, d in enumerate(found)]
         return b
-    b = Bulletin(message_id=message_id, subject=subject, bulletin_date=bdate, sent_at=sent_at, html=html)
+    b = Bulletin(message_id=message_id, subject=subject, bulletin_date=bdate, sent_at=sent_at, html=html,
+                 subject_date=future)
     b.items, b.unknown_links = parse_html(html)
     return b
 

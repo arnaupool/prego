@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import pager %}
+{% from "_macros.html" import pager, titol %}
 {% block title %}{{ _('Processos') }} · Pregó{% endblock %}
 {% block content %}
 <div class="pagehead">
@@ -25,7 +25,7 @@
   {% for r in rows %}
     <div class="item">
       <div class="body">
-        <div class="title"><a href="/procesos/{{ r.id }}">{{ r.title }}</a></div>
+        {{ titol(r.title, "/procesos/%s" % r.id, r.kind == 'dogv') }}
         <div class="meta">{{ r.organo }}{% if r.provincia %} · {{ r.provincia }}{% endif %}{% if r.tipo %} · {{ r.tipo }}{% endif %}
           · {{ {'emp': _('Ocupació'), 'proc': _('Tràmit'), 'dogv': 'DOGV'}[r.kind] }} {{ r.ext_id }}</div>
         <div><span class="tag fase">{{ r.last_fase or _('Novetat') }}</span>

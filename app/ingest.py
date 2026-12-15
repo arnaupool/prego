@@ -46,6 +46,9 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
     raw_file = f"{stamp}_{hashlib.sha256(mid.encode()).hexdigest()[:12]}.eml"
     (EMAILS_DIR / raw_file).write_bytes(raw)
     status = "ok" if b.items else "vacio"
+    if b.subject_date:
+        db.event("aviso", f"«{b.subject}»: la data de l'assumpte ({b.subject_date:%d/%m/%Y}) és posterior a "
+                          f"l'enviament; es fa servir la de l'enviament ({b.bulletin_date:%d/%m/%Y})")
     late = bool(b.bulletin_date and b.bulletin_date.isoformat() < db.today())
 
     with db.tx() as c:
@@ -57,6 +60,9 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
              len(b.items), b.unknown_links, status, b.kind, b.number))
         email_id = cur.lastrowid
         new_values = _store_items(c, email_id, b)
+        if b.repeated:
+            c.execute("UPDATE emails SET n_items = ?, status = ? WHERE id = ?",
+                      (len(b.items) - b.repeated, "ok" if len(b.items) > b.repeated else "vacio", email_id))
         n_notif = _queue_notifications(c, email_id, late) if notify else 0
 
     from . import notify as notify_mod  # import tardà: evita el cicle
@@ -71,7 +77,8 @@ def ingest(raw: bytes, source: str, notify: bool = True) -> Result:
         label = f"DOGV núm. {b.number}" if b.kind == "dogv" else b.subject
         what = "disposicions" if b.kind == "dogv" else "convocatòries"
         linked = sum(1 for it in b.items if it.kind != "dogv") if b.kind == "dogv" else 0
-        db.event("info", f"{label}: {len(b.items)} {what} ({origin})"
+        db.event("info", f"{label}: {len(b.items) - b.repeated} {what} ({origin})"
+                 + (f", {b.repeated} repetides de butlletins anteriors (no es guarden)" if b.repeated else "")
                  + (f", {linked} relacionades amb processos del PROP" if linked else "")
                  + (f", {n_notif} avisos en cua" if n_notif else ""))
     if new_values and notify:
@@ -109,6 +116,9 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tupl
         row = c.execute("SELECT id FROM processes WHERE kind = ? AND ext_id = ?", (it.kind, it.ext_id)).fetchone()
         if row:
             pid = row["id"]
+            if _already_published(c, pid, it, bdate):
+                b.repeated += 1
+                continue
         else:
             pid = c.execute(
                 "INSERT INTO processes(kind, ext_id, title, bloque, ambito, tipo, provincia, organo)"
@@ -124,6 +134,15 @@ def _store_items(c: sqlite3.Connection, email_id: int, b: Bulletin) -> list[tupl
     for pid, it in touched.items():
         _refresh_process(c, pid, it, bdate)
     return new_values
+
+
+def _already_published(c: sqlite3.Connection, pid: int, it: Item, bdate: str | None) -> bool:
+    """La mateixa fase (etapa, text i detall) d'eixe procés ja ha eixit en un butlletí d'eixe dia o d'abans.
+    El PROP de vegades torna a enviar fases velles: el 15/12/2026 en va reenviar 545 de les últimes setmanes."""
+    return c.execute(
+        "SELECT 1 FROM entries WHERE process_id = ? AND source = 'prop' AND etapa = ? AND fase = ? AND fase_detalle = ?"
+        " AND (bulletin_date IS NULL OR ? IS NULL OR bulletin_date <= ?) LIMIT 1",
+        (pid, it.etapa, it.fase, it.fase_detalle, bdate, bdate)).fetchone() is not None
 
 
 def _refresh_process(c: sqlite3.Connection, pid: int, it: Item, bdate: str | None) -> None:
@@ -245,6 +264,38 @@ def _queue_notifications(c: sqlite3.Connection, email_id: int, late: bool) -> in
                           " VALUES(?,?,?,?,?,?)", (uid, e["entry_id"], reason, fid, int(late), ts))
                 count += 1
     return count
+
+
+def reparse_email(email_id: int) -> tuple[int, int]:
+    """Torna a analitzar un sol correu guardat (amb les regles actuals: data, fases repetides…) sense tocar
+    la resta. Esborra les seues entrades i els avisos d'elles, les torna a crear i refà les dates dels
+    processos afectats. Torna (entrades abans, entrades ara)."""
+    row = db.one("SELECT id, raw_file FROM emails WHERE id = ?", (email_id,))
+    if row is None:
+        raise ValueError(f"No hi ha cap correu amb id {email_id}")
+    b = parse_eml((EMAILS_DIR / row["raw_file"]).read_bytes())
+    with db.tx() as c:
+        old = [r["process_id"] for r in c.execute("SELECT DISTINCT process_id FROM entries WHERE email_id = ?",
+                                                  (email_id,)).fetchall()]
+        before = c.execute("SELECT COUNT(*) AS n FROM entries WHERE email_id = ?", (email_id,)).fetchone()["n"]
+        c.execute("DELETE FROM entries WHERE email_id = ?", (email_id,))
+        c.execute("UPDATE emails SET bulletin_date = ? WHERE id = ?",
+                  (b.bulletin_date.isoformat() if b.bulletin_date else None, email_id))
+        _store_items(c, email_id, b)
+        after = c.execute("SELECT COUNT(*) AS n FROM entries WHERE email_id = ?", (email_id,)).fetchone()["n"]
+        c.execute("UPDATE emails SET n_items = ?, status = ?, kind = ?, number = ? WHERE id = ?",
+                  (after, "ok" if after else "vacio", b.kind, b.number, email_id))
+        for pid in old:
+            if c.execute("SELECT 1 FROM entries WHERE process_id = ? LIMIT 1", (pid,)).fetchone():
+                _refresh_process(c, pid, Item(**{f: "" for f in _ITEM_TEXT}, position=0, source=""), None)
+            else:
+                c.execute("DELETE FROM processes WHERE id = ?", (pid,))
+    db.event("info", f"S'ha reanalitzat «{b.subject}»: {before} entrades abans, {after} ara")
+    return before, after
+
+
+_ITEM_TEXT = ("kind", "ext_id", "etapa", "title", "url", "fase", "fase_detalle", "bloque", "ambito", "tipo",
+              "provincia", "organo")
 
 
 def reparse_all() -> int:
